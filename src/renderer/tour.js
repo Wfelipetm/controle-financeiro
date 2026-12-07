@@ -45,7 +45,7 @@
       { view: { name: 'principal', estabId: null }, alvo: '#formVenda', titulo: 'Lançar uma venda',
         texto: 'Digite o nome do cliente e a data. Em cada produto, escreva como na planilha (exemplo: 1 CAFE) e o valor; são até 4 produtos por venda. Clientes e produtos novos são criados na hora, e os já usados aparecem como sugestão. Se o produto já foi vendido, o valor aparece sozinho. O total da venda é mostrado ao lado do botão Salvar.' },
       { view: { name: 'principal', estabId: null }, alvo: '.table-wrap, .card.empty', quando: () => cf.S.data.vendas.length > 0, titulo: 'Resumo e lista de vendas',
-        texto: 'Abaixo do formulário ficam o resumo por cliente (os 10 maiores, com "Ver todos os clientes") e a lista de vendas do mês, 20 por página. Use "Editar" para corrigir uma venda e "Excluir" para apagar uma lançada por engano.' },
+        texto: 'Abaixo do formulário ficam o resumo por cliente (os 10 maiores, com "Ver todos os clientes") e a lista de vendas do mês, 10 por página, com filtro por nome do cliente e por data (De / Até). Use "Editar" para corrigir uma venda e "Excluir" para apagar uma lançada por engano.' },
       { view: { name: 'resumo', estabId: null }, alvo: '#sideArquivos', lado: 'direita', titulo: 'Planilha e cópias de segurança',
         texto: '"Importar planilha" traz dados de uma planilha Excel. "Salvar cópia de segurança" grava tudo em um arquivo, e "Restaurar cópia" volta os dados a partir dele. Faça uma cópia de vez em quando!' },
       { view: { name: 'resumo', estabId: null }, alvo: '[data-action="logout"]', lado: 'direita', titulo: 'Sair do sistema',

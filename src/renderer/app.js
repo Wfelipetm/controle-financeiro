@@ -17,7 +17,7 @@
     form: { data: C.todayISO(), tipo: 'entrada', forma: 'Dinheiro', valor: '' },
     formError: '', estabError: '', busca: '',
     // Planilha Principal (vendas por cliente) tem período e formulário próprios
-    pMes: agora.getMonth() + 1, pAno: agora.getFullYear(), pPag: 1, pResumoTodos: false, pEditId: null, pFlashId: null, pError: '',
+    pMes: agora.getMonth() + 1, pAno: agora.getFullYear(), pPag: 1, pBusca: '', pDe: '', pAte: '', pResumoTodos: false, pEditId: null, pFlashId: null, pError: '',
     pForm: novaVendaForm(),
   };
   const PADRAO = ['Projeto', 'Invictus', 'Delivery', 'Loja', 'Contecnica'];
@@ -199,7 +199,7 @@
     return m;
   }
 
-  const VENDAS_POR_PAGINA = 20;
+  const VENDAS_POR_PAGINA = 10;
   function paginacao(total, pag, paginas) {
     if (paginas <= 1) return '';
     const ini = (pag - 1) * VENDAS_POR_PAGINA + 1; const fim = Math.min(total, pag * VENDAS_POR_PAGINA);
@@ -214,6 +214,44 @@
     return `<div class="pager"><span class="pg-info">${ini}–${fim} de ${total}</span><div class="pg-btns">`
       + `<button class="btn light small" data-action="pPag" data-pag="${pag - 1}" ${pag <= 1 ? 'disabled' : ''}>← Anterior</button>${html}`
       + `<button class="btn light small" data-action="pPag" data-pag="${pag + 1}" ${pag >= paginas ? 'disabled' : ''}>Próxima →</button></div></div>`;
+  }
+
+  // lista de vendas com filtro por nome do cliente e por data (de / até), dentro do período escolhido
+  const filtrando = () => !!(S.pBusca.trim() || S.pDe || S.pAte);
+  function vendasFiltradas() {
+    const q = C.norm(S.pBusca);
+    return C.vendasDoPeriodo(S.data, S.pMes, S.pAno)
+      .filter((v) => (!q || C.norm(v.cliente).includes(q)) && (!S.pDe || v.data >= S.pDe) && (!S.pAte || v.data <= S.pAte));
+  }
+  function contagemVendasHTML() {
+    const total = C.vendasDoPeriodo(S.data, S.pMes, S.pAno).length;
+    return filtrando() ? `${vendasFiltradas().length} de ${total}` : String(total);
+  }
+  function listaVendasHTML() {
+    const vs = vendasFiltradas();
+    if (!vs.length) {
+      return `<div class="card empty">${filtrando() ? 'Nenhuma venda encontrada com esses filtros.' : `Nenhuma venda em ${esc(C.periodoLabel(S.pMes, S.pAno))}.<br>Use o formulário acima para lançar, importe sua planilha ou troque o mês.`}</div>`;
+    }
+    const paginas = Math.max(1, Math.ceil(vs.length / VENDAS_POR_PAGINA));
+    if (S.pPag > paginas) S.pPag = paginas; if (S.pPag < 1) S.pPag = 1;
+    const pagina = vs.slice((S.pPag - 1) * VENDAS_POR_PAGINA, S.pPag * VENDAS_POR_PAGINA);
+    const corpo = pagina.map((v) => `<tr data-id="${esc(v.id)}" class="${v.id === S.pFlashId ? 'flash' : ''}"><td>${C.fmtDate(v.data)}</td><td><b>${esc(v.cliente)}</b></td>
+      <td><div class="pv-chips">${v.itens.map((it) => `<span class="pv-chip">${esc(it.produto)} <b>${C.fmtBRL(it.valor)}</b></span>`).join('')}</div></td>
+      <td class="n"><b>${C.fmtBRL(C.totalVenda(v))}</b></td>
+      <td class="acoes"><button class="link-btn" data-action="editVenda" data-id="${esc(v.id)}">Editar</button><button class="link-btn red" data-action="delVenda" data-id="${esc(v.id)}">Excluir</button></td></tr>`).join('');
+    const soma = vs.reduce((acc, v) => acc + C.totalVenda(v), 0);
+    const achou = filtrando() ? `<div class="pv-achou">${vs.length} venda${vs.length === 1 ? '' : 's'} encontrada${vs.length === 1 ? '' : 's'} · total <b>${C.fmtBRL(soma)}</b></div>` : '';
+    return `${achou}<div class="table-wrap"><table><thead><tr><th>Data</th><th>Cliente</th><th>Produtos</th><th class="n">Total</th><th></th></tr></thead><tbody>${corpo}</tbody></table></div>${paginacao(vs.length, S.pPag, paginas)}`;
+  }
+  function secaoVendasHTML() {
+    return `<h2 class="sec" id="vendasTopo">Vendas de ${esc(C.periodoLabel(S.pMes, S.pAno))} (<span id="vendasCont">${contagemVendasHTML()}</span>)</h2>
+      <div class="pv-filtros">
+        <label class="pv-f pv-f-nome"><span>Cliente</span><input type="text" id="pBusca" placeholder="Buscar pelo nome do cliente" value="${esc(S.pBusca)}" autocomplete="off"></label>
+        <label class="pv-f"><span>De</span><input type="date" id="pDe" value="${esc(S.pDe)}"></label>
+        <label class="pv-f"><span>Até</span><input type="date" id="pAte" value="${esc(S.pAte)}"></label>
+        <button class="btn light small" data-action="pLimparFiltros">Limpar filtros</button>
+      </div>
+      <div id="vendasLista">${listaVendasHTML()}</div>`;
   }
 
   function viewPrincipal() {
@@ -261,16 +299,7 @@
       <tbody>${verLinhas.map((l) => `<tr><td><b>${esc(l.cliente)}</b></td><td class="n">${l.vendas}</td><td class="n">${C.fmtBRL(l.total)}</td></tr>`).join('')}</tbody>
       <tfoot><tr><td>Total Geral</td><td class="n">${total.vendas}</td><td class="n">${C.fmtBRL(total.total)}</td></tr></tfoot></table></div>${maisResumo}` : '';
 
-    const paginas = Math.max(1, Math.ceil(vs.length / VENDAS_POR_PAGINA));
-    if (S.pPag > paginas) S.pPag = paginas; if (S.pPag < 1) S.pPag = 1;
-    const pagina = vs.slice((S.pPag - 1) * VENDAS_POR_PAGINA, S.pPag * VENDAS_POR_PAGINA);
-    const corpo = pagina.map((v) => `<tr data-id="${esc(v.id)}" class="${v.id === S.pFlashId ? 'flash' : ''}"><td>${C.fmtDate(v.data)}</td><td><b>${esc(v.cliente)}</b></td>
-      <td><div class="pv-chips">${v.itens.map((it) => `<span class="pv-chip">${esc(it.produto)} <b>${C.fmtBRL(it.valor)}</b></span>`).join('')}</div></td>
-      <td class="n"><b>${C.fmtBRL(C.totalVenda(v))}</b></td>
-      <td class="acoes"><button class="link-btn" data-action="editVenda" data-id="${esc(v.id)}">Editar</button><button class="link-btn red" data-action="delVenda" data-id="${esc(v.id)}">Excluir</button></td></tr>`).join('');
-    const lista = `<h2 class="sec" id="vendasTopo">Vendas de ${esc(C.periodoLabel(S.pMes, S.pAno))} (${vs.length})</h2>` + (vs.length
-      ? `<div class="table-wrap"><table><thead><tr><th>Data</th><th>Cliente</th><th>Produtos</th><th class="n">Total</th><th></th></tr></thead><tbody>${corpo}</tbody></table></div>${paginacao(vs.length, S.pPag, paginas)}`
-      : `<div class="card empty">Nenhuma venda em ${esc(C.periodoLabel(S.pMes, S.pAno))}.<br>Use o formulário acima para lançar, importe sua planilha ou troque o mês.</div>`);
+    const lista = secaoVendasHTML();
 
     return `<div class="banner"><div><h1>Planilha Principal</h1><div class="sub">Vendas por cliente · ${esc(C.periodoLabel(S.pMes, S.pAno))}</div></div>
       <div class="banner-actions"><button class="btn light" data-action="importPrincipal">Importar planilha</button><button class="btn light" data-action="exportPrincipal">Exportar Excel</button></div></div>
@@ -467,6 +496,7 @@
     S.pError = ''; S.pEditId = null; S.pForm = novaVendaForm(res.result.data);
     S.pFlashId = res.result.id;
     const mudou = ajustarPeriodoPrincipal(res.result.data);
+    S.pBusca = ''; S.pDe = ''; S.pAte = '';
     const pos = C.vendasDoPeriodo(S.data, S.pMes, S.pAno).findIndex((v) => v.id === res.result.id);
     S.pPag = pos >= 0 ? Math.floor(pos / VENDAS_POR_PAGINA) + 1 : 1;
     S.focus = '#pCliente'; S.pSkip = true;
@@ -479,11 +509,12 @@
     switch (action) {
       case 'nav': S.view = { name: el.dataset.view, estabId: null }; S.editId = null; S.formError = ''; S.estabError = ''; S.pError = ''; render(); break;
       case 'goEstab': S.view = { name: 'estab', estabId: id }; S.editId = null; S.formError = ''; S.form.valor = ''; render(); break;
-      case 'pPrev': shiftPeriodP(-1); S.pPag = 1; render(); break;
-      case 'pNext': shiftPeriodP(1); S.pPag = 1; render(); break;
+      case 'pPrev': shiftPeriodP(-1); S.pPag = 1; S.pDe = ''; S.pAte = ''; render(); break;
+      case 'pNext': shiftPeriodP(1); S.pPag = 1; S.pDe = ''; S.pAte = ''; render(); break;
       case 'pResumoToggle': S.pResumoTodos = !S.pResumoTodos; render(); break;
+      case 'pLimparFiltros': S.pBusca = ''; S.pDe = ''; S.pAte = ''; S.pPag = 1; render(); break;
       case 'pPag': S.pPag = Number(el.dataset.pag) || 1; render(); { const t = $('#vendasTopo'); if (t) t.scrollIntoView({ block: 'start' }); } break;
-      case 'pHoje': { const n = new Date(); S.pMes = n.getMonth() + 1; S.pAno = n.getFullYear(); S.pPag = 1; render(); break; }
+      case 'pHoje': { const n = new Date(); S.pMes = n.getMonth() + 1; S.pAno = n.getFullYear(); S.pPag = 1; S.pDe = ''; S.pAte = ''; render(); break; }
       case 'pLimpar': S.pForm = novaVendaForm(S.pForm.data); S.pError = ''; S.focus = '#pCliente'; S.pSkip = true; render(); break;
       case 'pCancelar': S.pEditId = null; S.pError = ''; S.pForm = novaVendaForm(); S.pSkip = true; render(); break;
       case 'editVenda': {
@@ -720,12 +751,18 @@
   document.addEventListener('change', (e) => {
     if (e.target.id === 'selMes') { S.mes = Number(e.target.value); render(); }
     else if (e.target.id === 'selAno') { S.ano = Number(e.target.value); render(); }
-    else if (e.target.id === 'pSelMes') { S.pMes = Number(e.target.value); S.pPag = 1; render(); }
-    else if (e.target.id === 'pSelAno') { S.pAno = Number(e.target.value); S.pPag = 1; render(); }
+    else if (e.target.id === 'pSelMes') { S.pMes = Number(e.target.value); S.pPag = 1; S.pDe = ''; S.pAte = ''; render(); }
+    else if (e.target.id === 'pSelAno') { S.pAno = Number(e.target.value); S.pPag = 1; S.pDe = ''; S.pAte = ''; render(); }
     else if (e.target.id === 'selEstab') { S.view = { name: 'estab', estabId: e.target.value }; S.editId = null; S.formError = ''; S.form.valor = ''; render(); }
   });
   document.addEventListener('input', (e) => {
     const alvo = e.target;
+    if (alvo.id === 'pBusca' || alvo.id === 'pDe' || alvo.id === 'pAte') { // filtra a lista sem refazer a tela (não perde o foco)
+      S[alvo.id] = alvo.value; S.pPag = 1;
+      const l = $('#vendasLista'); if (l) l.innerHTML = listaVendasHTML();
+      const c = $('#vendasCont'); if (c) c.textContent = contagemVendasHTML();
+      return;
+    }
     if (alvo.classList && alvo.classList.contains('pv-prod')) { // produto já vendido: preenche o valor sozinho
       const val = alvo.closest('.pv-item').querySelector('.pv-val');
       const preco = precosConhecidos().get(C.norm(alvo.value));

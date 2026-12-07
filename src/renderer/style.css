@@ -414,3 +414,10 @@ td.n { white-space: nowrap; }
 .pg-gap { color: var(--cinza); padding: 0 .15rem; }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.light:disabled:hover { background: #fff; }
+
+.pv-filtros { display: flex; align-items: flex-end; gap: .8rem; flex-wrap: wrap; margin: 0 0 .9rem; padding: .8rem 1rem; background: #fff; border: 1px solid var(--linha); border-radius: 12px; }
+.pv-f { display: flex; flex-direction: column; gap: .25rem; font-size: .82rem; font-weight: 700; color: var(--cinza); }
+.pv-f-nome { flex: 1; min-width: 14rem; }
+.pv-f input { font-weight: 600; }
+.pv-achou { margin: 0 0 .6rem; color: var(--cinza); font-size: .92rem; }
+.pv-achou b { color: var(--azul); }
