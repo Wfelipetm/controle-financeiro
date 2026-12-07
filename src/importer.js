@@ -116,4 +116,60 @@ function mergeInto(data, parsed) {
   return { estabNovos, lancNovos, jaExistiam, ignoradas: parsed.ignoradas };
 }
 
-module.exports = { parseWorkbook, mergeInto, toISODate };
+/** Lê a "PLANILHA PRINCIPAL": cliente, até 4 pares produto/valor e data por linha. */
+function parsePrincipal(wb) {
+  const vendas = []; const ignoradas = []; let achou = false;
+  wb.eachSheet((ws) => {
+    let hdr = 0; let cols = null;
+    for (let r = 1; r <= Math.min(6, ws.rowCount) && !cols; r++) {
+      const m = { pares: [] };
+      let pendente = null;
+      ws.getRow(r).eachCell((cell, c) => {
+        const t = Core.norm(cellValue(cell.value));
+        if (t === 'cliente') m.cliente = c;
+        else if (t === 'data') m.data = c;
+        else if (t === 'produto') pendente = c;
+        else if (t === 'valor' && pendente) { m.pares.push([pendente, c]); pendente = null; }
+      });
+      if (m.cliente && m.data && m.pares.length) { hdr = r; cols = m; }
+    }
+    if (!cols) return;
+    achou = true;
+    for (let r = hdr + 1; r <= ws.rowCount; r++) {
+      const row = ws.getRow(r);
+      const cliente = Core.cleanName(cellValue(row.getCell(cols.cliente).value));
+      const rawData = cellValue(row.getCell(cols.data).value);
+      const itens = [];
+      for (const [cp, cv] of cols.pares.slice(0, Core.MAX_ITENS)) {
+        const produto = Core.cleanProduto(cellValue(row.getCell(cp).value));
+        const valor = toCents(cellValue(row.getCell(cv).value));
+        if (produto && valor) itens.push({ produto: produto.slice(0, 40), valor });
+      }
+      if (!cliente && !itens.length) continue; // linha vazia (ou só com data)
+      const data = toISODate(rawData);
+      if (!cliente || !data || !itens.length) {
+        ignoradas.push(`${ws.name}, linha ${r}: ${!cliente ? 'sem cliente' : !data ? 'data inválida' : 'sem produto/valor'}`);
+        continue;
+      }
+      vendas.push({ cliente: cliente.slice(0, 60), data, itens });
+    }
+  });
+  return { vendas, ignoradas, achou };
+}
+
+/** Junta ao banco de dados sem duplicar o que já existe. */
+function mergePrincipal(data, parsed) {
+  const keyOf = (v) => `${Core.norm(v.cliente)}|${v.data}|${v.itens.map((i) => `${Core.norm(i.produto)}:${i.valor}`).join(',')}`;
+  const existentes = new Map();
+  for (const v of data.vendas) existentes.set(keyOf(v), (existentes.get(keyOf(v)) || 0) + 1);
+  let novas = 0; let jaExistiam = 0;
+  for (const v of parsed.vendas) {
+    const k = keyOf(v); const n = existentes.get(k) || 0;
+    if (n > 0) { existentes.set(k, n - 1); jaExistiam++; continue; }
+    data.vendas.push({ id: Core.newId(), cliente: v.cliente, data: v.data, itens: v.itens });
+    novas++;
+  }
+  return { novas, jaExistiam, ignoradas: parsed.ignoradas };
+}
+
+module.exports = { parseWorkbook, mergeInto, toISODate, parsePrincipal, mergePrincipal };

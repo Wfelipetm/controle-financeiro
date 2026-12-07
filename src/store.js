@@ -41,7 +41,7 @@ class Store {
   _tryRead(file) {
     try {
       const obj = JSON.parse(fs.readFileSync(file, 'utf8'));
-      return Core.validateData(obj) ? obj : null;
+      return Core.validateData(obj) ? Core.normalizeData(obj) : null;
     } catch (_) { return null; }
   }
 

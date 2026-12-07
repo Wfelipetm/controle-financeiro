@@ -66,7 +66,7 @@
 
   // ---------- dados ----------
   function emptyData() {
-    return { version: 1, estabelecimentos: [], lancamentos: [] };
+    return { version: 1, estabelecimentos: [], lancamentos: [], vendas: [] };
   }
 
   function findEstab(data, id) {
@@ -198,6 +198,82 @@
     return [...set].sort((a, b) => a - b);
   }
 
+  // ---------- Planilha Principal (vendas por cliente; independente dos estabelecimentos) ----------
+  const MAX_ITENS = 4; // a planilha tem 4 pares "produto / valor" por linha
+
+  function cleanProduto(t) { return String(t == null ? '' : t).replace(/\s+/g, ' ').trim(); }
+
+  /** p = { cliente, data, itens: [{ produto, valor (texto ou número em reais) }] } */
+  function buildVenda(p, id) {
+    const cliente = cleanName(p.cliente);
+    if (!cliente) throw new Error('Digite o nome do cliente.');
+    if (cliente.length > 60) throw new Error('O nome do cliente pode ter no máximo 60 letras.');
+    if (!isValidDate(p.data)) throw new Error('Informe uma data válida.');
+    const itens = [];
+    (p.itens || []).forEach((it, i) => {
+      const produto = cleanProduto(it && it.produto);
+      const bruto = it ? it.valor : '';
+      const vazioValor = bruto == null || String(bruto).trim() === '';
+      if (!produto && vazioValor) return; // linha em branco
+      if (!produto) throw new Error(`Digite o produto do item ${i + 1}.`);
+      if (produto.length > 40) throw new Error(`O nome do produto do item ${i + 1} é grande demais (máximo 40 letras).`);
+      const cents = parseMoney(bruto);
+      if (!Number.isFinite(cents) || cents <= 0) throw new Error(`Informe o valor do item ${i + 1} (maior que zero). Exemplo: 2,50`);
+      if (cents > 99999999) throw new Error(`O valor do item ${i + 1} é grande demais.`);
+      itens.push({ produto, valor: cents });
+    });
+    if (!itens.length) throw new Error('Informe pelo menos um produto com o valor.');
+    if (itens.length > MAX_ITENS) throw new Error(`Cada venda aceita até ${MAX_ITENS} produtos.`);
+    return { id: id || newId(), cliente, data: p.data, itens };
+  }
+  function addVenda(data, p) { const v = buildVenda(p); data.vendas.push(v); return v; }
+  function updateVenda(data, id, p) {
+    const i = data.vendas.findIndex((v) => v.id === id);
+    if (i < 0) throw new Error('Venda não encontrada.');
+    const v = buildVenda(p, id); data.vendas[i] = v; return v;
+  }
+  function deleteVenda(data, id) {
+    const i = data.vendas.findIndex((v) => v.id === id);
+    if (i < 0) throw new Error('Venda não encontrada.');
+    data.vendas.splice(i, 1);
+  }
+  const totalVenda = (v) => v.itens.reduce((a, it) => a + it.valor, 0);
+
+  function vendasDoPeriodo(data, mes, ano) {
+    return data.vendas
+      .map((v, idx) => ({ v, idx }))
+      .filter(({ v }) => inPeriod(v, mes, ano))
+      .sort((a, b) => (a.v.data < b.v.data ? -1 : a.v.data > b.v.data ? 1 : a.idx - b.idx))
+      .map(({ v }) => v);
+  }
+
+  /** Mesma ideia do Resumo Mensal, mas por cliente: quantas vendas e quanto cada um comprou. */
+  function resumoVendas(data, mes, ano) {
+    const vs = vendasDoPeriodo(data, mes, ano);
+    const mapa = new Map();
+    for (const v of vs) {
+      const k = norm(v.cliente);
+      const l = mapa.get(k) || { cliente: v.cliente, vendas: 0, total: 0 };
+      l.vendas++; l.total += totalVenda(v);
+      mapa.set(k, l);
+    }
+    const linhas = [...mapa.values()].sort((a, b) => b.total - a.total || norm(a.cliente).localeCompare(norm(b.cliente)));
+    const total = linhas.reduce((a, l) => a + l.total, 0);
+    return { linhas, total: { vendas: vs.length, clientes: linhas.length, total, ticket: vs.length ? Math.round(total / vs.length) : 0 } };
+  }
+
+  function anosVendas(data, now) {
+    const set = new Set([(now || new Date()).getFullYear()]);
+    for (const v of data.vendas || []) set.add(yearOf(v.data));
+    return [...set].sort((a, b) => a - b);
+  }
+
+  /** Garante os campos novos em dados antigos (cópias de segurança de versões anteriores). */
+  function normalizeData(obj) {
+    if (obj && typeof obj === 'object' && !Array.isArray(obj.vendas)) obj.vendas = [];
+    return obj;
+  }
+
   /** Valida um objeto lido de arquivo (restauração de backup). */
   function validateData(obj) {
     if (!obj || typeof obj !== 'object') return false;
@@ -211,6 +287,13 @@
       if (!l || !ids.has(l.estabId) || !isValidDate(l.data)) return false;
       if (!Number.isInteger(l.entrada) || !Number.isInteger(l.saida)) return false;
     }
+    if (obj.vendas !== undefined) {
+      if (!Array.isArray(obj.vendas)) return false;
+      for (const v of obj.vendas) {
+        if (!v || typeof v.id !== 'string' || typeof v.cliente !== 'string' || !isValidDate(v.data) || !Array.isArray(v.itens)) return false;
+        for (const it of v.itens) if (!it || typeof it.produto !== 'string' || !Number.isInteger(it.valor)) return false;
+      }
+    }
     return true;
   }
 
@@ -218,6 +301,7 @@
     FORMAS, MESES, parseMoney, fmtBRL, isValidDate, fmtDate, todayISO, monthOf, yearOf, norm,
     canonicalForma, newId, emptyData, findEstab, cleanName, addEstab, renameEstab, removeEstab,
     addLanc, updateLanc, deleteLanc, inPeriod, lancsDoPeriodo, totais, resumoEstab, resumoGeral,
-    periodoLabel, anosDisponiveis, validateData,
+    periodoLabel, anosDisponiveis, validateData, MAX_ITENS, buildVenda, addVenda, updateVenda,
+    deleteVenda, cleanProduto, totalVenda, vendasDoPeriodo, resumoVendas, anosVendas, normalizeData,
   };
 });

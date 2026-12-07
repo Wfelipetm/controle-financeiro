@@ -36,7 +36,7 @@ app.whenReady().then(async () => {
     await entrar(); await sleep(1500);
     ok(await js(`!!document.getElementById('tour')`), 'tour abre sozinho no primeiro acesso');
     let infos = await percorrer('tour-vazio');
-    ok(infos.length === 8, `sem dados: 8 passos (veio ${infos.length})`);
+    ok(infos.length === 9, `sem dados: 9 passos (veio ${infos.length})`);
     ok(infos.every((x) => x.dentro), 'sem dados: cartão sempre dentro da janela' + (infos.every((x) => x.dentro) ? '' : ' (fora: ' + infos.filter((x) => !x.dentro).map((x) => x.t).join(' | ') + ')'));
     await js(`document.getElementById('tourProx').click()`); await sleep(500);
     ok(await js(`!document.getElementById('tour')`), 'concluir fecha o tour');
@@ -53,7 +53,7 @@ app.whenReady().then(async () => {
     await sleep(500);
     await js(`document.querySelector('[data-action=tour]').click()`);
     infos = await percorrer('tour-cheio');
-    ok(infos.length === 12, `com dados: 12 passos (veio ${infos.length})`);
+    ok(infos.length === 13, `com dados: 13 passos (veio ${infos.length})`);
     ok(infos.every((x) => x.dentro), 'com dados: cartão sempre dentro da janela' + (infos.every((x) => x.dentro) ? '' : ' (fora: ' + infos.filter((x) => !x.dentro).map((x) => x.t).join(' | ') + ')'));
     const semDestaque = infos.filter((x) => x.spotW === 0).map((x) => x.t);
     ok(semDestaque.length === 2, `só abertura e fim sem destaque (sem destaque: ${semDestaque.join(' | ')})`);
@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
     // teclado
     await js(`document.querySelector('[data-action=tour]').click()`); await sleep(500);
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`); await sleep(400);
-    ok((await js(`document.getElementById('tourN').textContent`)) === 'Passo 2 de 12', 'seta direita avança');
+    ok((await js(`document.getElementById('tourN').textContent`)) === 'Passo 2 de 13', 'seta direita avança');
     await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`); await sleep(400);
     ok(await js(`!document.getElementById('tour')`), 'Esc fecha o tour');
     const dados = await js(`window.api.getState().then(s=>s.data.lancamentos.length)`);

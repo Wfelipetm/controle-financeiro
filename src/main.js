@@ -5,8 +5,8 @@ const os = require('os');
 const ExcelJS = require('exceljs');
 const Core = require('./renderer/core.js');
 const { Store } = require('./store.js');
-const { parseWorkbook, mergeInto } = require('./importer.js');
-const { exportarExcel, relatorioHTML } = require('./exporter.js');
+const { parseWorkbook, mergeInto, parsePrincipal, mergePrincipal } = require('./importer.js');
+const { exportarExcel, exportarPrincipal, relatorioHTML } = require('./exporter.js');
 const { Auth } = require('./auth.js');
 const { Lembrar } = require('./lembrar.js');
 const { BackupExterno } = require('./backupExterno.js');
@@ -35,6 +35,9 @@ const OPS = {
   addLanc: (d, p) => Core.addLanc(d, p),
   updateLanc: (d, p) => Core.updateLanc(d, p.id, p),
   deleteLanc: (d, p) => Core.deleteLanc(d, p.id),
+  addVenda: (d, p) => Core.addVenda(d, p),
+  updateVenda: (d, p) => Core.updateVenda(d, p.id, p),
+  deleteVenda: (d, p) => Core.deleteVenda(d, p.id),
 };
 
 function createWindow() {
@@ -157,6 +160,39 @@ function registrarIPC() {
     catch (err) { return { ok: false, error: 'Não foi possível salvar o arquivo. Ele pode estar aberto no Excel; feche-o e tente de novo.' }; }
   });
 
+  handle('principal:exportar', async (_e, { mes, ano }) => {
+    const label = Core.periodoLabel(mes, ano).replace(/ /g, '-');
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Salvar a Planilha Principal',
+      defaultPath: path.join(app.getPath('documents'), `PLANILHA PRINCIPAL - ${label}.xlsx`),
+      filters: [{ name: 'Planilha Excel', extensions: ['xlsx'] }],
+    });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    try { await exportarPrincipal(store.data, mes, ano, r.filePath); return { ok: true, path: r.filePath }; }
+    catch (err) { return { ok: false, error: 'Não foi possível salvar o arquivo. Ele pode estar aberto no Excel; feche-o e tente de novo.' }; }
+  });
+
+  handle('principal:importar', async () => {
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Escolher a Planilha Principal para importar',
+      defaultPath: app.getPath('documents'),
+      filters: [{ name: 'Planilha Excel', extensions: ['xlsx'] }],
+      properties: ['openFile'],
+    });
+    if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
+    let parsed;
+    try {
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.readFile(r.filePaths[0]);
+      parsed = parsePrincipal(wb);
+    } catch (err) {
+      return { ok: false, error: 'Não consegui abrir essa planilha. Confira se é um arquivo .xlsx e se não está aberto em outro programa.' };
+    }
+    if (!parsed.achou) return { ok: false, error: 'Não encontrei as colunas da Planilha Principal (cliente, produto, valor e data).' };
+    const res = pushAndSave((d) => mergePrincipal(d, parsed));
+    return res.ok ? { ok: true, data: res.data, resumo: res.result } : res;
+  });
+
   handle('export:pdf', async (_e, { mes, ano }) => {
     const label = Core.periodoLabel(mes, ano).replace(/ /g, '-');
     const r = await dialog.showSaveDialog(win, {
@@ -204,11 +240,12 @@ function registrarIPC() {
     let obj;
     try { obj = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8')); } catch (_) { obj = null; }
     if (!Core.validateData(obj)) return { ok: false, error: 'Esse arquivo não é uma cópia de segurança válida deste programa.' };
+    Core.normalizeData(obj);
     const conf = await dialog.showMessageBox(win, {
       type: 'warning', buttons: ['Restaurar', 'Cancelar'], defaultId: 1, cancelId: 1,
       title: 'Restaurar cópia',
       message: 'Restaurar esta cópia?',
-      detail: `Ela tem ${obj.estabelecimentos.length} estabelecimento(s) e ${obj.lancamentos.length} lançamento(s). Os dados atuais serão substituídos (uma cópia deles é guardada antes, por segurança).`,
+      detail: `Ela tem ${obj.estabelecimentos.length} estabelecimento(s) e ${obj.lancamentos.length} lançamento(s), mais ${obj.vendas.length} venda(s) da Planilha Principal. Os dados atuais serão substituídos (uma cópia deles é guardada antes, por segurança).`,
     });
     if (conf.response !== 0) return { ok: false, canceled: true };
     try { store.snapshot('restaurar'); store.replace(obj); externo.agendar(); return { ok: true, data: store.data }; }
@@ -223,17 +260,21 @@ function registrarIPC() {
       properties: ['openFile'],
     });
     if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
-    let parsed;
+    let parsed; let principal;
     try {
       const wb = new ExcelJS.Workbook();
       await wb.xlsx.readFile(r.filePaths[0]);
       parsed = parseWorkbook(wb);
+      principal = parsePrincipal(wb);
     } catch (err) {
       return { ok: false, error: 'Não consegui abrir essa planilha. Confira se é um arquivo .xlsx e se não está aberto em outro programa.' };
     }
-    if (!parsed.grupos.length) return { ok: false, error: 'Não encontrei abas de lançamentos nessa planilha (precisa ter as colunas Data, Entrada e Saída).' };
-    const res = pushAndSave((d) => mergeInto(d, parsed));
-    return res.ok ? { ok: true, data: res.data, resumo: res.result } : res;
+    if (!parsed.grupos.length && !principal.achou) return { ok: false, error: 'Não encontrei dados que o sistema reconheça nessa planilha (lançamentos com Data, Entrada e Saída, ou a Planilha Principal com cliente, produto, valor e data).' };
+    const res = pushAndSave((d) => ({
+      lanc: parsed.grupos.length ? mergeInto(d, parsed) : null,
+      principal: principal.achou ? mergePrincipal(d, principal) : null,
+    }));
+    return res.ok ? { ok: true, data: res.data, resumo: res.result.lanc, principal: res.result.principal } : res;
   });
 
   handle('update:status', () => ({ ok: true, ...upd, atual: app.getVersion() }));

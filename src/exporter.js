@@ -101,6 +101,99 @@ async function exportarExcel(data, mes, ano, caminho) {
   await wb.xlsx.writeFile(caminho);
 }
 
+// ---------- Planilha Principal (vendas por cliente), no mesmo layout da planilha original ----------
+const ABA_PRINCIPAL = 'CLIENTE INVICTUS';
+const LARANJA = 'FFFFCC99';
+const FMT_RS_PRINCIPAL = '[$R$-416] #,##0.00;[RED]-[$R$-416] #,##0.00';
+
+async function exportarPrincipal(data, mes, ano, caminho) {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Controle Financeiro';
+  wb.created = new Date();
+  const fino = { style: 'thin', color: { argb: 'FFB2B2B2' } };
+  const bordaFina = { top: fino, bottom: fino, left: fino, right: fino };
+  const grosso = { style: 'medium', color: { argb: 'FF7C3AED' } };
+
+  // aba 1: as vendas, igual à planilha (cabeçalho na linha 2, a partir da coluna B)
+  const ws = wb.addWorksheet(ABA_PRINCIPAL);
+  ws.columns = [{ width: 3 }, { width: 27.6 }, { width: 24.8 }, { width: 12 }, { width: 19.7 }, { width: 12 },
+    { width: 18.9 }, { width: 12 }, { width: 17.7 }, { width: 12 }, { width: 14 }, { width: 14 }];
+  const cab = ws.getRow(2);
+  ['cliente', 'produto', 'valor', 'produto', 'valor', 'produto', 'valor', 'produto', 'valor', 'data', 'total'].forEach((t, i) => { cab.getCell(i + 2).value = t; });
+  cab.eachCell((c) => {
+    c.font = { name: FONTE, bold: true };
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: LARANJA } };
+    c.alignment = { horizontal: 'center', vertical: 'middle' };
+    c.border = { top: grosso, bottom: grosso, left: grosso, right: grosso };
+  });
+  cab.height = 20;
+  const vendas = Core.vendasDoPeriodo(data, mes, ano);
+  let r = 3;
+  for (const v of vendas) {
+    const row = ws.getRow(r);
+    row.getCell(2).value = v.cliente;
+    v.itens.forEach((it, i) => {
+      row.getCell(3 + i * 2).value = it.produto;
+      row.getCell(4 + i * 2).value = reais(it.valor);
+    });
+    const [y, m, d] = v.data.split('-').map(Number);
+    row.getCell(11).value = new Date(Date.UTC(y, m - 1, d));
+    row.getCell(12).value = { formula: `SUM(D${r},F${r},H${r},J${r})`, result: reais(Core.totalVenda(v)) };
+    for (let c = 2; c <= 12; c++) {
+      const cell = row.getCell(c);
+      cell.font = { name: FONTE };
+      cell.border = bordaFina;
+      if (c === 11) { cell.numFmt = 'dd/mm/yy'; cell.alignment = { horizontal: 'center' }; }
+      if (c === 12) { cell.numFmt = FMT_RS_PRINCIPAL; cell.font = { name: FONTE, bold: true }; }
+      if (c >= 4 && c <= 10 && c % 2 === 0) cell.numFmt = FMT_RS_PRINCIPAL;
+    }
+    r++;
+  }
+  if (vendas.length) {
+    const t = ws.getRow(r + 1);
+    t.getCell(11).value = 'Total';
+    t.getCell(12).value = { formula: `SUM(L3:L${r - 1})`, result: reais(vendas.reduce((a, v) => a + Core.totalVenda(v), 0)) };
+    t.eachCell((c) => { c.font = { name: FONTE, bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL_CLARO } }; });
+    t.getCell(12).numFmt = FMT_RS_PRINCIPAL;
+  }
+  ws.views = [{ state: 'frozen', ySplit: 2, showGridLines: true }];
+
+  // aba 2: resumo por cliente (mesma lógica do Resumo Mensal)
+  const rs = wb.addWorksheet('Resumo Mensal', { views: [{ showGridLines: false }] });
+  rs.columns = [{ width: 30 }, { width: 14 }, { width: 20 }];
+  rs.mergeCells('A1:C1');
+  rs.getCell('A1').value = 'Resumo por Cliente';
+  rs.getCell('A1').font = { name: FONTE, size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
+  rs.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL } };
+  rs.getCell('A1').alignment = { vertical: 'middle', indent: 1 };
+  rs.getRow(1).height = 30;
+  rs.getCell('A2').value = `Período: ${Core.periodoLabel(mes, ano)}`;
+  rs.getCell('A2').font = { name: FONTE, italic: true, color: { argb: 'FF757575' } };
+  const h = rs.getRow(4);
+  h.values = ['Cliente', 'Vendas', 'Total (R$)'];
+  estiloCabecalho(h);
+  const { linhas, total } = Core.resumoVendas(data, mes, ano);
+  let q = 5;
+  for (const l of linhas) {
+    const row = rs.getRow(q++);
+    row.values = [l.cliente, l.vendas, reais(l.total)];
+    row.eachCell((c, i) => { c.font = { name: FONTE }; if (i === 3) c.numFmt = FMT_RS; });
+  }
+  const t = rs.getRow(q);
+  t.getCell(1).value = 'Total Geral';
+  if (linhas.length) {
+    t.getCell(2).value = { formula: `SUM(B5:B${q - 1})`, result: total.vendas };
+    t.getCell(3).value = { formula: `SUM(C5:C${q - 1})`, result: reais(total.total) };
+  } else { t.getCell(2).value = 0; t.getCell(3).value = 0; }
+  t.eachCell((c, i) => {
+    c.font = { name: FONTE, bold: true };
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: AZUL_CLARO } };
+    if (i === 3) c.numFmt = FMT_RS;
+  });
+
+  await wb.xlsx.writeFile(caminho);
+}
+
 // ---------- relatório (vira PDF) ----------
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -137,4 +230,4 @@ function relatorioHTML(data, mes, ano, agora) {
   <div class="foot">Gerado em ${esc(gerado)}</div></body></html>`;
 }
 
-module.exports = { exportarExcel, relatorioHTML, nomeAbaSeguro };
+module.exports = { exportarExcel, exportarPrincipal, ABA_PRINCIPAL, relatorioHTML, nomeAbaSeguro };

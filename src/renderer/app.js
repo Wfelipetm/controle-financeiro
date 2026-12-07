@@ -6,6 +6,9 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   const agora = new Date();
+  function novaVendaForm(manterData) {
+    return { cliente: '', data: manterData || C.todayISO(), itens: Array.from({ length: C.MAX_ITENS }, () => ({ produto: '', valor: '' })) };
+  }
   const S = {
     data: null, info: {},
     view: { name: 'resumo', estabId: null },
@@ -13,6 +16,9 @@
     editId: null, flashId: null, focus: null,
     form: { data: C.todayISO(), tipo: 'entrada', forma: 'Dinheiro', valor: '' },
     formError: '', estabError: '', busca: '',
+    // Planilha Principal (vendas por cliente) tem período e formulário próprios
+    pMes: agora.getMonth() + 1, pAno: agora.getFullYear(), pEditId: null, pFlashId: null, pError: '',
+    pForm: novaVendaForm(),
   };
   const PADRAO = ['Projeto', 'Invictus', 'Delivery', 'Loja', 'Contecnica'];
 
@@ -95,6 +101,7 @@
   const SVG = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   const ICO_RESUMO = SVG('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>');
   const ICO_LOJA = SVG('<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9a2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0 2.5 2.5 0 0 0 5 0"/><path d="M5 12v8h14v-8M10 20v-5h4v5"/>');
+  const ICO_PLANILHA = SVG('<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4v16"/>');
   function navBtn(ativo, acao, extra, icone, texto) {
     return `<button class="nav-btn ${ativo ? 'active' : ''}" data-action="${acao}" ${extra} title="${esc(texto)}" aria-label="${esc(texto)}"><span class="nav-ic">${icone}</span><span class="nav-tx">${esc(texto)}</span></button>`;
   }
@@ -102,7 +109,8 @@
     const v = S.view.name;
     $('#nav').innerHTML =
       navBtn(v === 'resumo', 'nav', 'data-view="resumo"', ICO_RESUMO, 'Resumo Mensal') +
-      navBtn(v === 'gerenciar' || v === 'estab', 'nav', 'data-view="gerenciar"', ICO_LOJA, 'Estabelecimentos');
+      navBtn(v === 'gerenciar' || v === 'estab', 'nav', 'data-view="gerenciar"', ICO_LOJA, 'Estabelecimentos') +
+      navBtn(v === 'principal', 'nav', 'data-view="principal"', ICO_PLANILHA, 'Planilha Principal');
   }
 
   // ---------- backup ----------
@@ -139,6 +147,112 @@
       <tbody>${corpo}</tbody>
       <tfoot><tr><td>Total Geral</td><td class="n">${C.fmtBRL(total.entrada)}</td><td class="n">${C.fmtBRL(total.saida)}</td><td class="n ${total.saldo < 0 ? 'neg' : ''}">${C.fmtBRL(total.saldo)}</td></tr></tfoot></table></div>
       <div class="hint">Clique em um estabelecimento para ver e lançar as movimentações dele.</div>`;
+  }
+
+
+  // ---------- Planilha Principal ----------
+  const centsToReais = (c) => `${Math.floor(c / 100)},${String(c % 100).padStart(2, '0')}`;
+
+  function periodControlsP() {
+    const anos = new Set(C.anosVendas(S.data)); anos.add(S.pAno);
+    const optAnos = [...anos].sort((a, b) => a - b).map((a) => `<option value="${a}" ${a === S.pAno ? 'selected' : ''}>${a}</option>`).join('');
+    const optMeses = `<option value="0" ${S.pMes === 0 ? 'selected' : ''}>Ano todo</option>` +
+      C.MESES.map((m, i) => `<option value="${i + 1}" ${S.pMes === i + 1 ? 'selected' : ''}>${m}</option>`).join('');
+    return `<div class="period" id="periodP">
+      <button class="icon-btn" data-action="pPrev" title="Anterior">◀</button>
+      <label>Mês <select id="pSelMes">${optMeses}</select></label>
+      <label>Ano <select id="pSelAno">${optAnos}</select></label>
+      <button class="icon-btn" data-action="pNext" title="Próximo">▶</button>
+      <button class="btn light small" data-action="pHoje">Mês atual</button>
+    </div>`;
+  }
+  function shiftPeriodP(d) {
+    if (S.pMes === 0) { S.pAno += d; return; }
+    let m = S.pMes + d; let a = S.pAno;
+    if (m < 1) { m = 12; a--; } else if (m > 12) { m = 1; a++; }
+    S.pMes = m; S.pAno = a;
+  }
+  function ajustarPeriodoPrincipal(dataISO) {
+    const y = C.yearOf(dataISO); const m = C.monthOf(dataISO);
+    if (S.pAno !== y || (S.pMes !== 0 && S.pMes !== m)) { S.pAno = y; if (S.pMes !== 0) S.pMes = m; return true; }
+    return false;
+  }
+  function irParaUltimaVendaSeVazio() {
+    const vs = S.data.vendas || [];
+    if (!vs.length || vs.some((v) => C.inPeriod(v, S.pMes, S.pAno))) return;
+    const ultimo = vs.map((v) => v.data).sort().pop();
+    S.pAno = C.yearOf(ultimo); S.pMes = C.monthOf(ultimo);
+  }
+  function capturePrincipal() {
+    const f = $('#formVenda'); if (!f) return;
+    S.pForm.cliente = f.elements['cliente'].value;
+    S.pForm.data = f.elements['data'].value;
+    S.pForm.itens = S.pForm.itens.map((_, i) => ({ produto: f.elements['produto' + i].value, valor: f.elements['valor' + i].value }));
+  }
+  function totalDoForm(itens) {
+    return itens.reduce((a, it) => { const c = C.parseMoney(it.valor); return a + (Number.isFinite(c) && c > 0 ? c : 0); }, 0);
+  }
+  /** Último preço usado em cada produto, para preencher o valor sozinho. */
+  function precosConhecidos() {
+    const m = new Map();
+    for (const v of S.data.vendas) for (const it of v.itens) m.set(C.norm(it.produto), it.valor);
+    return m;
+  }
+
+  function viewPrincipal() {
+    const vs = C.vendasDoPeriodo(S.data, S.pMes, S.pAno);
+    const { linhas, total } = C.resumoVendas(S.data, S.pMes, S.pAno);
+    const f = S.pForm;
+    const editando = S.pEditId ? S.data.vendas.find((v) => v.id === S.pEditId) : null;
+    const clientes = [...new Map(S.data.vendas.map((v) => [C.norm(v.cliente), v.cliente])).values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const produtos = [...new Map(S.data.vendas.flatMap((v) => v.itens).map((it) => [C.norm(it.produto), it.produto])).values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+    const itens = f.itens.map((it, i) => `<div class="pv-item"><span class="pv-n">${i + 1}</span>
+        <input type="text" name="produto${i}" class="pv-prod" list="dlProdutos" maxlength="40" placeholder="${i === 0 ? 'Produto  (ex.: 1 CAFE)' : 'Outro produto (opcional)'}" value="${esc(it.produto)}" aria-label="Produto ${i + 1}">
+        <label class="pv-rs"><span>R$</span><input type="text" name="valor${i}" class="pv-val" inputmode="decimal" placeholder="0,00" value="${esc(it.valor)}" aria-label="Valor do produto ${i + 1}"></label></div>`).join('');
+
+    const form = `<form class="card pv-card" id="formVenda" autocomplete="off">
+      <div class="pv-head"><span class="pv-badge">${SVG('<path d="M6 6h15l-1.6 8.2a2 2 0 0 1-2 1.6H9.2a2 2 0 0 1-2-1.6L5.4 3H3"/><circle cx="9.5" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/>')}</span>
+        <div><h2>${editando ? 'Editar venda' : 'Nova venda'}</h2><div class="pv-sub">${editando ? 'Corrija os dados e salve a alteração.' : 'Preencha o cliente e o que ele levou. A linha entra na planilha automaticamente.'}</div></div></div>
+      <div class="pv-body">
+        <div class="pv-top">
+          <div class="field"><label class="l" for="pCliente">Cliente</label><input type="text" id="pCliente" name="cliente" list="dlClientes" maxlength="60" placeholder="Nome do cliente" value="${esc(f.cliente)}"></div>
+          <div class="field"><label class="l" for="pData">Data</label><input type="date" id="pData" name="data" value="${esc(f.data)}"></div>
+        </div>
+        <div class="pv-lbl">Produtos <small>(até ${C.MAX_ITENS} por venda · o valor é o preço do item)</small></div>
+        <div class="pv-itens">${itens}</div>
+        <div class="pv-foot">
+          <div class="pv-total"><span>Total da venda</span><b id="pTotal">${C.fmtBRL(totalDoForm(f.itens))}</b></div>
+          <div class="pv-btns">${editando ? '<button class="btn light" type="button" data-action="pCancelar">Cancelar</button>' : '<button class="btn light" type="button" data-action="pLimpar">Limpar</button>'}<button class="btn" type="submit">${editando ? 'Salvar alteração' : 'Salvar venda'}</button></div>
+        </div>
+        ${S.pError ? `<div class="form-error">${esc(S.pError)}</div>` : '<div class="hint">Dica: ao escolher um produto já vendido, o valor aparece sozinho. Aperte Enter para salvar.</div>'}
+      </div>
+      <datalist id="dlClientes">${clientes.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+      <datalist id="dlProdutos">${produtos.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+    </form>`;
+
+    const kpis = `<div class="kpis k4">
+      <div class="kpi"><div class="t">Total vendido</div><div class="v">${C.fmtBRL(total.total)}</div></div>
+      <div class="kpi e"><div class="t">Vendas</div><div class="v">${total.vendas}</div></div>
+      <div class="kpi"><div class="t">Clientes</div><div class="v">${total.clientes}</div></div>
+      <div class="kpi"><div class="t">Venda média</div><div class="v">${C.fmtBRL(total.ticket)}</div></div></div>`;
+
+    const resumo = linhas.length ? `<h2 class="sec">Resumo por cliente</h2><div class="table-wrap"><table>
+      <thead><tr><th>Cliente</th><th class="n">Vendas</th><th class="n">Total</th></tr></thead>
+      <tbody>${linhas.map((l) => `<tr><td><b>${esc(l.cliente)}</b></td><td class="n">${l.vendas}</td><td class="n">${C.fmtBRL(l.total)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>Total Geral</td><td class="n">${total.vendas}</td><td class="n">${C.fmtBRL(total.total)}</td></tr></tfoot></table></div>` : '';
+
+    const corpo = vs.map((v) => `<tr data-id="${esc(v.id)}" class="${v.id === S.pFlashId ? 'flash' : ''}"><td>${C.fmtDate(v.data)}</td><td><b>${esc(v.cliente)}</b></td>
+      <td><div class="pv-chips">${v.itens.map((it) => `<span class="pv-chip">${esc(it.produto)} <b>${C.fmtBRL(it.valor)}</b></span>`).join('')}</div></td>
+      <td class="n"><b>${C.fmtBRL(C.totalVenda(v))}</b></td>
+      <td class="acoes"><button class="link-btn" data-action="editVenda" data-id="${esc(v.id)}">Editar</button><button class="link-btn red" data-action="delVenda" data-id="${esc(v.id)}">Excluir</button></td></tr>`).join('');
+    const lista = `<h2 class="sec">Vendas de ${esc(C.periodoLabel(S.pMes, S.pAno))} (${vs.length})</h2>` + (vs.length
+      ? `<div class="table-wrap"><table><thead><tr><th>Data</th><th>Cliente</th><th>Produtos</th><th class="n">Total</th><th></th></tr></thead><tbody>${corpo}</tbody></table></div>`
+      : `<div class="card empty">Nenhuma venda em ${esc(C.periodoLabel(S.pMes, S.pAno))}.<br>Use o formulário acima para lançar, importe sua planilha ou troque o mês.</div>`);
+
+    return `<div class="banner"><div><h1>Planilha Principal</h1><div class="sub">Vendas por cliente · ${esc(C.periodoLabel(S.pMes, S.pAno))}</div></div>
+      <div class="banner-actions"><button class="btn light" data-action="importPrincipal">Importar planilha</button><button class="btn light" data-action="exportPrincipal">Exportar Excel</button></div></div>
+      ${periodControlsP()}${kpis}${form}${resumo}${lista}`;
   }
 
   function viewEstab() {
@@ -289,12 +403,14 @@
 
   function render() {
     captureForm();
+    if (!S.pSkip) capturePrincipal(); // depois de limpar/carregar o formulário, vale o estado, não o que está na tela
+    S.pSkip = false;
     renderNav();
     const v = S.view.name;
-    $('#main').innerHTML = v === 'estab' ? viewEstab() : v === 'gerenciar' ? viewGerenciar() : viewResumo();
-    S.flashId = null;
+    $('#main').innerHTML = v === 'estab' ? viewEstab() : v === 'gerenciar' ? viewGerenciar() : v === 'principal' ? viewPrincipal() : viewResumo();
+    S.flashId = null; S.pFlashId = null;
     if (S.focus) { const el = $(S.focus); if (el) { el.focus(); if (el.select) el.select(); } S.focus = null; }
-    if (v === 'estab') { const tr = $('tr.flash'); if (tr) tr.scrollIntoView({ block: 'nearest' }); }
+    if (v === 'estab' || v === 'principal') { const tr = $('tr.flash'); if (tr) tr.scrollIntoView({ block: 'nearest' }); }
   }
 
   // ---------- ações ----------
@@ -319,11 +435,62 @@
     toast(editou ? 'Alteração salva.' : (mudou ? `Lançamento salvo. Mostrando ${C.periodoLabel(S.mes, S.ano)}.` : 'Lançamento salvo.'));
   }
 
+  async function saveVenda() {
+    capturePrincipal();
+    const f = S.pForm;
+    const payload = { cliente: f.cliente, data: f.data, itens: f.itens };
+    const res = S.pEditId ? await call('updateVenda', { ...payload, id: S.pEditId }) : await call('addVenda', payload);
+    if (!res.ok) { S.pError = res.error; S.focus = '#pCliente'; render(); return; }
+    const editou = !!S.pEditId;
+    S.pError = ''; S.pEditId = null; S.pForm = novaVendaForm(res.result.data);
+    S.pFlashId = res.result.id;
+    const mudou = ajustarPeriodoPrincipal(res.result.data);
+    S.focus = '#pCliente'; S.pSkip = true;
+    render();
+    toast(editou ? 'Alteração salva.' : (mudou ? `Venda salva. Mostrando ${C.periodoLabel(S.pMes, S.pAno)}.` : 'Venda salva.'));
+  }
+
   async function handleAction(action, el) {
     const id = el.dataset.id;
     switch (action) {
-      case 'nav': S.view = { name: el.dataset.view, estabId: null }; S.editId = null; S.formError = ''; S.estabError = ''; render(); break;
+      case 'nav': S.view = { name: el.dataset.view, estabId: null }; S.editId = null; S.formError = ''; S.estabError = ''; S.pError = ''; render(); break;
       case 'goEstab': S.view = { name: 'estab', estabId: id }; S.editId = null; S.formError = ''; S.form.valor = ''; render(); break;
+      case 'pPrev': shiftPeriodP(-1); render(); break;
+      case 'pNext': shiftPeriodP(1); render(); break;
+      case 'pHoje': { const n = new Date(); S.pMes = n.getMonth() + 1; S.pAno = n.getFullYear(); render(); break; }
+      case 'pLimpar': S.pForm = novaVendaForm(S.pForm.data); S.pError = ''; S.focus = '#pCliente'; S.pSkip = true; render(); break;
+      case 'pCancelar': S.pEditId = null; S.pError = ''; S.pForm = novaVendaForm(); S.pSkip = true; render(); break;
+      case 'editVenda': {
+        const v = S.data.vendas.find((x) => x.id === id); if (!v) break;
+        S.pEditId = id; S.pError = '';
+        S.pForm = novaVendaForm(v.data); S.pForm.cliente = v.cliente;
+        v.itens.forEach((it, i) => { if (S.pForm.itens[i]) S.pForm.itens[i] = { produto: it.produto, valor: centsToReais(it.valor) }; });
+        S.focus = '#pCliente'; S.pSkip = true; render(); $('#main').scrollTop = 0; break;
+      }
+      case 'delVenda': {
+        const v = S.data.vendas.find((x) => x.id === id); if (!v) break;
+        const r = await modal({ title: 'Excluir venda?', message: `${C.fmtDate(v.data)} — ${v.cliente} — ${C.fmtBRL(C.totalVenda(v))}`, okText: 'Excluir', danger: true });
+        if (!r.ok) break;
+        const res = await call('deleteVenda', { id });
+        if (!res.ok) { toast(res.error, { erro: true }); break; }
+        if (S.pEditId === id) { S.pEditId = null; S.pForm = novaVendaForm(); S.pSkip = true; }
+        render(); toast('Venda excluída.'); break;
+      }
+      case 'exportPrincipal': {
+        const res = await api.exportPrincipal({ mes: S.pMes, ano: S.pAno });
+        if (res.canceled) break;
+        if (!res.ok) { toast(res.error, { erro: true }); break; }
+        toast('Planilha salva.', { action: { label: 'Mostrar na pasta', fn: () => api.showInFolder(res.path) } }); break;
+      }
+      case 'importPrincipal': {
+        const res = await api.importPrincipal(); if (res.canceled) break;
+        if (!res.ok) { await modal({ title: 'Importação', message: res.error, okText: 'OK', cancelText: '' }); break; }
+        S.data = res.data; irParaUltimaVendaSeVazio(); render();
+        const r = res.resumo;
+        const extras = r.ignoradas.length ? `\n\nLinhas ignoradas (${r.ignoradas.length}):\n${r.ignoradas.slice(0, 6).join('\n')}${r.ignoradas.length > 6 ? '\n…' : ''}` : '';
+        await modal({ title: 'Importação concluída', okText: 'OK', cancelText: '', message: `${r.novas} venda(s) importada(s)\n${r.jaExistiam} já estavam cadastradas e foram puladas${extras}` });
+        break;
+      }
       case 'prevMes': shiftPeriod(-1); render(); break;
       case 'nextMes': shiftPeriod(1); render(); break;
       case 'mesAtual': { const n = new Date(); S.mes = n.getMonth() + 1; S.ano = n.getFullYear(); render(); break; }
@@ -384,19 +551,26 @@
       case 'backupRestore': {
         const res = await api.backupRestore(); if (res.canceled) break;
         if (!res.ok) { toast(res.error, { erro: true }); break; }
-        S.data = res.data; S.view = { name: 'resumo', estabId: null }; S.editId = null;
-        irParaUltimoLancamentoSeVazio(); render(); toast('Cópia restaurada.'); break;
+        S.data = res.data; S.view = { name: 'resumo', estabId: null }; S.editId = null; S.pEditId = null; S.pForm = novaVendaForm(); S.pSkip = true;
+        irParaUltimoLancamentoSeVazio(); irParaUltimaVendaSeVazio(); render(); toast('Cópia restaurada.'); break;
       }
       case 'importXlsx': {
         const res = await api.importXlsx(); if (res.canceled) break;
         if (!res.ok) { await modal({ title: 'Importação', message: res.error, okText: 'OK', cancelText: '' }); break; }
-        S.data = res.data; irParaUltimoLancamentoSeVazio(); render();
-        const r = res.resumo;
-        const extras = r.ignoradas.length ? `\n\nLinhas ignoradas (${r.ignoradas.length}):\n${r.ignoradas.slice(0, 6).join('\n')}${r.ignoradas.length > 6 ? '\n…' : ''}` : '';
-        await modal({
-          title: 'Importação concluída', okText: 'OK', cancelText: '',
-          message: `${r.estabNovos} estabelecimento(s) novo(s)\n${r.lancNovos} lançamento(s) importado(s)\n${r.jaExistiam} já estavam cadastrados e foram pulados${extras}`,
-        });
+        S.data = res.data; irParaUltimoLancamentoSeVazio(); irParaUltimaVendaSeVazio(); render();
+        const partes = []; const ign = [];
+        if (res.resumo) {
+          const r = res.resumo;
+          partes.push(`Estabelecimentos: ${r.estabNovos} novo(s), ${r.lancNovos} lançamento(s) importado(s), ${r.jaExistiam} já cadastrado(s)`);
+          ign.push(...r.ignoradas);
+        }
+        if (res.principal) {
+          const r = res.principal;
+          partes.push(`Planilha Principal: ${r.novas} venda(s) importada(s), ${r.jaExistiam} já cadastrada(s)`);
+          ign.push(...r.ignoradas);
+        }
+        const extras = ign.length ? '\n\nLinhas ignoradas (' + ign.length + '):\n' + ign.slice(0, 6).join('\n') + (ign.length > 6 ? '\n…' : '') : '';
+        await modal({ title: 'Importação concluída', okText: 'OK', cancelText: '', message: partes.join('\n') + extras });
         break;
       }
       case 'update': {
@@ -520,15 +694,28 @@
   document.addEventListener('change', (e) => {
     if (e.target.id === 'selMes') { S.mes = Number(e.target.value); render(); }
     else if (e.target.id === 'selAno') { S.ano = Number(e.target.value); render(); }
+    else if (e.target.id === 'pSelMes') { S.pMes = Number(e.target.value); render(); }
+    else if (e.target.id === 'pSelAno') { S.pAno = Number(e.target.value); render(); }
     else if (e.target.id === 'selEstab') { S.view = { name: 'estab', estabId: e.target.value }; S.editId = null; S.formError = ''; S.form.valor = ''; render(); }
   });
   document.addEventListener('input', (e) => {
+    const alvo = e.target;
+    if (alvo.classList && alvo.classList.contains('pv-prod')) { // produto já vendido: preenche o valor sozinho
+      const val = alvo.closest('.pv-item').querySelector('.pv-val');
+      const preco = precosConhecidos().get(C.norm(alvo.value));
+      if (preco && val && !val.value.trim()) val.value = centsToReais(preco);
+    }
+    if (alvo.classList && (alvo.classList.contains('pv-val') || alvo.classList.contains('pv-prod'))) {
+      const t = $('#pTotal'); if (t) t.textContent = C.fmtBRL(totalDoForm([...document.querySelectorAll('.pv-val')].map((i) => ({ valor: i.value }))));
+    }
     if (e.target.id === 'fBusca') { S.busca = e.target.value; const l = $('#estabLista'); if (l) l.innerHTML = estabRows(S.busca); }
   });
   document.addEventListener('submit', (e) => {
     e.preventDefault();
     if (e.target.id === 'formLanc') {
       saveLanc().catch((err) => toast('Algo deu errado: ' + err.message, { erro: true }));
+    } else if (e.target.id === 'formVenda') {
+      saveVenda().catch((err) => toast('Algo deu errado: ' + err.message, { erro: true }));
     } else if (e.target.id === 'formEstab') {
       const nome = e.target.elements['nome'].value;
       call('addEstab', { nome }).then((res) => {
@@ -549,7 +736,7 @@
     try { const c = await api.contaGet(); S.usuario = c && c.usuario; pintarUsuario(); } catch (_) { /* ok */ }
     try { S.backup = await api.backupStatus(); } catch (_) { S.backup = null; }
     S.view = { name: 'resumo', estabId: null }; S.editId = null;
-    irParaUltimoLancamentoSeVazio();
+    irParaUltimoLancamentoSeVazio(); irParaUltimaVendaSeVazio();
     document.getElementById('login').hidden = true;
     document.getElementById('app').hidden = false;
     render();

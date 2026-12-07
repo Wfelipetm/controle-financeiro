@@ -57,3 +57,50 @@ test('store: salvar, recarregar, backup e recuperação', () => {
   assert.strictEqual(s3.data.estabelecimentos.length, 1, 'recuperou do backup');
   assert.ok(s3.recovered);
 });
+
+// ---------- Planilha Principal ----------
+const { parsePrincipal, mergePrincipal } = require('../src/importer.js');
+const { exportarPrincipal } = require('../src/exporter.js');
+
+test('Planilha Principal: valida a venda e soma por cliente', () => {
+  const d = C.emptyData();
+  assert.throws(() => C.addVenda(d, { cliente: '', data: '2026-11-02', itens: [{ produto: '1 CAFE', valor: '2' }] }), /cliente/);
+  assert.throws(() => C.addVenda(d, { cliente: 'A', data: '2026-11-02', itens: [{ produto: '1 CAFE', valor: '' }] }), /valor do item 1/);
+  assert.throws(() => C.addVenda(d, { cliente: 'A', data: '2026-11-02', itens: [] }), /pelo menos um produto/);
+  C.addVenda(d, { cliente: 'Ingrid', data: '2026-11-02', itens: [{ produto: '1 SAND', valor: '10' }, { produto: '1 CAFE', valor: '2,5' }] });
+  C.addVenda(d, { cliente: ' INGRID ', data: '2026-11-03', itens: [{ produto: '1 AGUA', valor: 3 }] });
+  C.addVenda(d, { cliente: 'Zé', data: '2026-12-01', itens: [{ produto: '1 CAFE', valor: '2' }] });
+  const r = C.resumoVendas(d, 11, 2026);
+  assert.strictEqual(r.linhas.length, 1);
+  assert.deepStrictEqual(r.total, { vendas: 2, clientes: 1, total: 1550, ticket: 775 });
+  assert.strictEqual(C.resumoVendas(d, 0, 2026).total.vendas, 3);
+  assert.ok(C.validateData(d));
+});
+
+test('Planilha Principal: dados antigos sem vendas continuam válidos', () => {
+  const velho = { version: 1, estabelecimentos: [], lancamentos: [] };
+  assert.ok(C.validateData(velho));
+  assert.deepStrictEqual(C.normalizeData(velho).vendas, []);
+});
+
+test('Planilha Principal: exporta no layout da planilha e importa de volta sem duplicar', async () => {
+  const d = C.emptyData();
+  C.addVenda(d, { cliente: 'INGRID', data: '2026-11-02', itens: [{ produto: '1 SAND', valor: '10' }, { produto: '1 AGUA ', valor: '3' }, { produto: '1 CAFE', valor: '3' }, { produto: '1 AÇAÍ 300ML', valor: '12' }] });
+  C.addVenda(d, { cliente: 'LÉO', data: '2026-11-03', itens: [{ produto: '1 AÇAÍ 500ML', valor: '17' }] });
+  const f = path.join(tmp(), 'principal.xlsx');
+  await exportarPrincipal(d, 11, 2026, f);
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(f);
+  const ws = wb.getWorksheet('CLIENTE INVICTUS');
+  assert.strictEqual(ws.getCell('B2').value, 'cliente');
+  assert.strictEqual(ws.getCell('K2').value, 'data');
+  assert.strictEqual(ws.getCell('B3').value, 'INGRID');
+  assert.strictEqual(ws.getCell('J3').value, 12);
+  assert.strictEqual(ws.getCell('C4').value, '1 AÇAÍ 500ML');
+  const p = parsePrincipal(wb);
+  assert.strictEqual(p.vendas.length, 2);
+  const r = mergePrincipal(d, p);
+  assert.strictEqual(r.novas, 0); assert.strictEqual(r.jaExistiam, 2);
+  const outro = C.emptyData();
+  assert.strictEqual(mergePrincipal(outro, p).novas, 2);
+  assert.strictEqual(C.resumoVendas(outro, 11, 2026).total.total, 4500);
+});

@@ -36,6 +36,8 @@
         texto: 'Digite o nome e clique em "Adicionar" para criar um novo estabelecimento. Na lista abaixo, clique no nome para abrir, ou use Renomear e Remover. Com muitos estabelecimentos, use a busca.' },
       { view: { name: 'gerenciar', estabId: null }, alvo: '#main .card:last-child', titulo: 'Backup e segurança',
         texto: 'Seus dados ficam neste computador. Aqui você liga o backup automático em uma pasta do Google Drive ou do OneDrive, salva uma cópia manual ou exporta o ano todo para Excel.' },
+      { view: { name: 'principal', estabId: null }, alvo: '#formVenda', titulo: 'Planilha Principal',
+        texto: 'Aqui você lança as vendas por cliente: nome, data e até 4 produtos com o valor de cada um. O total aparece na hora. Abaixo ficam o resumo por cliente e a lista de vendas do mês. Use "Exportar Excel" para gerar a planilha.' },
       { view: { name: 'resumo', estabId: null }, alvo: '#sideArquivos', lado: 'direita', titulo: 'Planilha e cópias de segurança',
         texto: '"Importar planilha" traz dados de uma planilha Excel. "Salvar cópia de segurança" grava tudo em um arquivo, e "Restaurar cópia" volta os dados a partir dele. Faça uma cópia de vez em quando!' },
       { view: { name: 'resumo', estabId: null }, alvo: '[data-action="logout"]', lado: 'direita', titulo: 'Sair do sistema',
