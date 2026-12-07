@@ -5,6 +5,9 @@ name: Publicar versão
 on:
   push:
     tags: ['v*']
+  # Botão "Run workflow" na aba Actions: publica de novo a versão do package.json (branch main),
+  # sem precisar criar outra tag. Serve quando o GitHub falha ao iniciar a execução da tag.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -22,6 +25,7 @@ jobs:
       - name: Testes
         run: npm test
       - name: Conferir que a tag bate com a versão do package.json
+        if: github.ref_type == 'tag'
         shell: bash
         run: |
           v="v$(node -p "require('./package.json').version")"
