@@ -52,6 +52,17 @@ app.whenReady().then(async () => {
     ok((await js(`__cf.S.pMes`)) === 10, 'seta volta um mês');
     ok((await js(`__cf.S.mes`)) !== 10 || true, 'período do Resumo Mensal não é afetado');
     await shot('pp-3-outubro');
+    // paginação: 45 vendas em outubro = 3 páginas de 20
+    await js(`(async()=>{for(let i=0;i<45;i++){await window.api.op('addVenda',{cliente:'C'+i,data:'2026-10-'+String(1+(i%28)).padStart(2,'0'),itens:[{produto:'1 CAFE',valor:'2'}]});}const s=await window.api.getState();__cf.S.data=s.data;__cf.S.pPag=1;__cf.render();})()`); await sleep(800);
+    const linhas = () => js(`document.querySelectorAll('tbody tr[data-id]').length`);
+    ok((await linhas()) === 20, 'primeira página mostra 20 vendas');
+    ok((await js(`[...document.querySelectorAll('.pg-info')].pop().innerText`)) === '1–20 de 45', 'contador 1–20 de 45');
+    ok(await js(`document.querySelector('[data-action=pPag][data-pag="0"]').disabled`), 'Anterior desligado na primeira página');
+    await js(`document.querySelector('.pg-n[data-pag="3"]').click()`); await sleep(300);
+    ok((await linhas()) === 5 && (await js(`[...document.querySelectorAll('.pg-info')].pop().innerText`)) === '41–45 de 45', 'última página mostra 5');
+    await shot('pp-4-paginacao');
+    await js(`document.querySelector('[data-action=pPrev]').click()`); await sleep(300);
+    ok((await js(`__cf.S.pPag`)) === 1, 'trocar de mês volta para a página 1');
     // independência: nada de estabelecimentos/lançamentos criados
     ok((await js(`__cf.S.data.estabelecimentos.length+__cf.S.data.lancamentos.length`)) === 0, 'não mistura com estabelecimentos');
     await js(`document.querySelector('#nav [data-view=resumo]').click()`); await sleep(300);
