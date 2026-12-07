@@ -16,3 +16,6 @@ backups/
 Thumbs.db
 *.log
 .vscode/
+
+# exceção: modelo vazio usado na exportação da Planilha Principal (sem dados de cliente)
+!src/modelo/*.xlsx

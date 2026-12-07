@@ -1,7 +1,7 @@
 {
   "name": "controle-financeiro",
   "productName": "Controle Financeiro",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "description": "Controle financeiro por estabelecimento (entradas e saídas)",
   "main": "src/main.js",
   "author": "Aleijado",
@@ -15,7 +15,7 @@
   },
   "build": {
     "releaseInfo": {
-      "releaseNotes": "- O tour guiado agora passeia por toda a tela Planilha Principal: período, indicadores, lançamento de vendas, resumo e lista. Para rever, clique em \"Tour\" no menu lateral."
+      "releaseNotes": "- Planilha Principal: a lista de vendas agora tem paginação (20 por página) e o resumo por cliente mostra os 10 maiores, com opção de ver todos.\n- A planilha exportada sai idêntica à PLANILHA PRINCIPAL original (cabeçalho, filtros, fontes, bordas e formatos).\n- O tour guiado agora passeia por toda a tela Planilha Principal."
     },
     "appId": "br.com.controlefinanceiro.app",
     "productName": "Controle Financeiro",
