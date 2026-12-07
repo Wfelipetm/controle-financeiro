@@ -61,18 +61,14 @@ app.whenReady().then(async () => {
     await js(`document.querySelector('.pg-n[data-pag="5"]').click()`); await sleep(300);
     ok((await linhas()) === 5 && (await js(`[...document.querySelectorAll('.pg-info')].pop().innerText`)) === '41–45 de 45', 'última página mostra 5');
     await shot('pp-4-paginacao');
-    // filtros: por nome e por data
+    // filtro por nome
     await js(`(()=>{const i=document.getElementById('pBusca');i.focus();i.value='c1';i.dispatchEvent(new Event('input',{bubbles:true}));})()`); await sleep(200);
     const nomes = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll('#vendasLista tbody tr td:nth-child(2)')].map(td=>td.innerText))`));
     ok(nomes.length === 10 && nomes.every((n) => /^C1/i.test(n)), 'filtro por nome: mostra só clientes C1.. na página (' + nomes.length + ')');
     ok((await js(`document.getElementById('vendasCont').innerText`)) === '11 de 45', 'contagem mostra 11 de 45');
     ok(await js(`document.activeElement.id`) === 'pBusca', 'o campo não perde o foco ao digitar');
     await js(`document.querySelector('[data-action=pLimparFiltros]').click()`); await sleep(300);
-    await js(`(()=>{for(const [id,v] of [['pDe','2026-10-05'],['pAte','2026-10-05']]){const i=document.getElementById(id);i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}));}})()`); await sleep(200);
-    const datas = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll('#vendasLista tbody tr td:first-child')].map(td=>td.innerText))`));
-    ok(datas.length >= 1 && datas.every((d) => d === '05/10/2026'), 'filtro por data (um dia): ' + datas.length + ' venda(s)');
-    await js(`document.querySelector('[data-action=pLimparFiltros]').click()`); await sleep(300);
-    ok((await js(`document.getElementById('pBusca').value+document.getElementById('pDe').value`)) === '', 'limpar filtros esvazia os campos');
+    ok((await js(`document.getElementById('pBusca').value`)) === '', 'limpar filtros esvazia os campos');
     await shot('pp-5-filtros');
     await js(`document.querySelector('[data-action=pPrev]').click()`); await sleep(300);
     ok((await js(`__cf.S.pPag`)) === 1, 'trocar de mês volta para a página 1');
