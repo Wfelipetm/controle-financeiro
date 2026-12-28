@@ -208,7 +208,12 @@ function registrarIPC() {
       fs.writeFileSync(tmp, gerarHtml(), 'utf8');
       hidden = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
       await hidden.loadFile(tmp);
-      const pdf = await hidden.webContents.printToPDF({ pageSize: 'A4', printBackground: true });
+      const pdf = await hidden.webContents.printToPDF({
+        pageSize: 'A4', printBackground: true, displayHeaderFooter: true,
+        headerTemplate: '<div></div>',
+        // rodapé em todas as páginas: quem emitiu e a numeração
+        footerTemplate: '<div style="width:100%;padding:0 15mm;font-family:Segoe UI,Arial,sans-serif;font-size:7.5pt;color:#6a6380;display:flex;justify-content:space-between"><span>Açaí Giselle · Controle Financeiro</span><span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div>',
+      });
       fs.writeFileSync(r.filePath, pdf);
       return { ok: true, path: r.filePath };
     } catch (err) {
