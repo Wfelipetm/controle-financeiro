@@ -7,7 +7,7 @@
   'use strict';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const EMISSOR = 'Açaí Giselle';
+  const EMISSOR = 'Açaí da Gi';
   const SIGLA = 'AG';
 
   // Documento sóbrio: tinta escura, um roxo profundo só para a marca e o valor final, réguas finas.

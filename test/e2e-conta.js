@@ -20,7 +20,7 @@ app.whenReady().then(async () => {
     ok(sem.ok === false && sem.auth === true, 'alterar bloqueado sem login');
     await entrar('acai.giselle', 'senho123456'); await sleep(900);
     ok((await js(`document.getElementById('sbUsuario').textContent`)) === 'acai.giselle', 'barra lateral mostra o usuário');
-    ok((await js(`document.querySelector('.sb-name b').textContent`)) === 'Açaí Giselle', 'nome com dois L');
+    ok((await js(`document.querySelector('.sb-name b').textContent`)) === 'Açaí da Gi', 'nome da empresa no menu');
     await js(`document.querySelector('[data-action=conta]').click()`); await sleep(300);
     ok(await js(`!!document.getElementById('formConta')`), 'abre o formulário ao clicar no nome');
     await shot('conta-1-form');
