@@ -1,7 +1,7 @@
 {
   "name": "controle-financeiro",
   "productName": "Controle Financeiro",
-  "version": "1.1.12",
+  "version": "1.1.13",
   "description": "Controle financeiro por estabelecimento (entradas e saídas)",
   "main": "src/main.js",
   "author": "Aleijado",
@@ -15,7 +15,7 @@
   },
   "build": {
     "releaseInfo": {
-      "releaseNotes": "- Extrato em PDF para enviar a quem vai pagar: na Planilha Principal (por cliente, com o total a pagar) e em cada estabelecimento (entradas, saídas e saldo).\n- Marque nas listas só as vendas ou os lançamentos que devem entrar no extrato.\n- O extrato tem visual profissional, com resumo, detalhamento e numeração de páginas.\n- O nome da empresa agora aparece como Açaí da Gi."
+      "releaseNotes": "- O logo da Açaí da Gi agora aparece na tela de entrada, no menu lateral e no cabeçalho dos extratos em PDF."
     },
     "appId": "br.com.controlefinanceiro.app",
     "productName": "Controle Financeiro",
