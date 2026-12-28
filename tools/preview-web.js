@@ -102,7 +102,7 @@ const mock = `
   };
   let logado = false;
   let aoAtualizar = null;
-  const NOTAS = ['Extrato em PDF para enviar aos clientes (Planilha Principal) e aos estabelecimentos, com o total a pagar.'];
+  const NOTAS = ['Extrato em PDF para enviar aos clientes (Planilha Principal) e aos estabelecimentos, com o total a pagar.', 'Marque nas listas só as vendas ou os lançamentos que devem entrar no extrato.'];
   const NOTAS_ANTIGAS = ['Agora você pode alterar o usuário e a senha: clique no seu nome no menu lateral ou use o cartão "Acesso ao sistema" em Estabelecimentos.', 'Corrigido o nome do usuário padrão para acai.giselle (o acesso antigo continua funcionando até você trocá-lo).', 'Este aviso agora mostra o que mudou em cada atualização.'];
   // na prévia, o aviso de nova versão aparece sozinho alguns segundos depois do login
   function simularAtualizacao() {
@@ -136,11 +136,11 @@ const mock = `
     exportExcel: () => ok(SEM_ARQUIVO), exportPdf: () => ok(SEM_ARQUIVO), backupSave: () => ok(SEM_ARQUIVO),
     backupRestore: () => ok(SEM_ARQUIVO), importXlsx: () => ok(SEM_ARQUIVO),
     exportPrincipal: () => ok(SEM_ARQUIVO), importPrincipal: () => ok(SEM_ARQUIVO),
-    principalPdf: ({ mes, ano, busca }) => {
-      if (!window.Extrato.vendasPorCliente(data, mes, ano, busca).length) return ok({ ok: false, error: busca ? 'Nenhuma venda de "' + busca + '" em ' + C.periodoLabel(mes, ano) + '.' : 'Nenhuma venda em ' + C.periodoLabel(mes, ano) + '.' });
-      mostrarExtrato(window.Extrato.extratoClientesHTML(data, mes, ano, busca)); return ok({ ok: false, canceled: true });
+    principalPdf: ({ mes, ano, busca, ids }) => {
+      if (!window.Extrato.vendasPorCliente(data, mes, ano, busca, ids).length) return ok({ ok: false, error: busca ? 'Nenhuma venda de "' + busca + '" em ' + C.periodoLabel(mes, ano) + '.' : 'Nenhuma venda em ' + C.periodoLabel(mes, ano) + '.' });
+      mostrarExtrato(window.Extrato.extratoClientesHTML(data, mes, ano, busca, undefined, ids)); return ok({ ok: false, canceled: true });
     },
-    estabPdf: ({ estabId, mes, ano }) => { mostrarExtrato(window.Extrato.extratoEstabHTML(data, estabId, mes, ano)); return ok({ ok: false, canceled: true }); },
+    estabPdf: ({ estabId, mes, ano, ids }) => { mostrarExtrato(window.Extrato.extratoEstabHTML(data, estabId, mes, ano, undefined, ids)); return ok({ ok: false, canceled: true }); },
     updateStatus: () => ok({ estado: 'atualizado', atual: '1.0.0', versao: null, pct: 0 }),
     updateCheck: () => ok({ estado: 'atualizado', atual: '1.0.0', versao: null, pct: 0 }),
     updateInstall: () => ok({ ok: false }), onUpdate: (cb) => { aoAtualizar = cb; },

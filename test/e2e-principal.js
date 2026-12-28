@@ -63,13 +63,23 @@ app.whenReady().then(async () => {
     await shot('pp-4-paginacao');
     // filtro por nome
     await js(`(()=>{const i=document.getElementById('pBusca');i.focus();i.value='c1';i.dispatchEvent(new Event('input',{bubbles:true}));})()`); await sleep(200);
-    const nomes = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll('#vendasLista tbody tr td:nth-child(2)')].map(td=>td.innerText))`));
+    const nomes = JSON.parse(await js(`JSON.stringify([...document.querySelectorAll('#vendasLista tbody tr td:nth-child(3)')].map(td=>td.innerText))`));
     ok(nomes.length === 10 && nomes.every((n) => /^C1/i.test(n)), 'filtro por nome: mostra só clientes C1.. na página (' + nomes.length + ')');
     ok((await js(`document.getElementById('vendasCont').innerText`)) === '11 de 45', 'contagem mostra 11 de 45');
     ok(await js(`document.activeElement.id`) === 'pBusca', 'o campo não perde o foco ao digitar');
     await js(`document.querySelector('[data-action=pLimparFiltros]').click()`); await sleep(300);
     ok((await js(`document.getElementById('pBusca').value`)) === '', 'limpar filtros esvazia os campos');
     await shot('pp-5-filtros');
+    // marcar vendas para o extrato
+    await js(`(()=>{document.querySelectorAll('.pSelV')[0].click();document.querySelectorAll('.pSelV')[1].click();})()`); await sleep(300);
+    ok((await js(`__cf.S.pSel.size`)) === 2, 'marcar duas vendas');
+    ok((await js(`document.querySelector('.sel-barra').innerText`)).includes('2 vendas marcadas'), 'barra mostra 2 vendas marcadas e o total');
+    ok((await js(`document.querySelectorAll('tr.marcada').length`)) === 2, 'linhas marcadas ficam destacadas');
+    await js(`document.getElementById('pSelTodas').click()`); await sleep(300);
+    ok((await js(`__cf.S.pSel.size`)) === 45, 'marcar todas marca as 45 da lista, não só a página');
+    await js(`document.querySelector('[data-action=pSelLimpar]').click()`); await sleep(300);
+    ok((await js(`__cf.S.pSel.size`)) === 0 && !(await js(`!!document.querySelector('.sel-barra')`)), 'desmarcar tudo');
+    await shot('pp-6-marcadas');
     // extrato em PDF: sem venda para a busca, avisa em vez de abrir a janela de salvar
     ok(await js(`!!document.querySelector('[data-action=pPdf]')`), 'botão Extrato em PDF na Planilha Principal');
     await js(`(()=>{const i=document.getElementById('pBusca');i.value='ninguem-assim';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-action=pPdf]').click();})()`); await sleep(600);

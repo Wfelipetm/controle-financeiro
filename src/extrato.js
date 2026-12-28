@@ -44,11 +44,13 @@
     return `<div class="topo"><div class="emissor">${esc(EMISSOR)}</div><div class="doc"><b>${esc(titulo)}</b>Período: ${esc(Core.periodoLabel(mes, ano))}<br>Emitido em ${esc(gerado)}</div></div>`;
   }
 
-  /** Vendas do período agrupadas por cliente (só os que contêm o texto buscado, se houver). */
-  function vendasPorCliente(data, mes, ano, busca) {
-    const q = Core.norm(busca || '');
+  /** Vendas do período agrupadas por cliente: só as marcadas (ids), ou só as do cliente buscado, ou todas. */
+  function vendasPorCliente(data, mes, ano, busca, ids) {
+    const marcadas = Array.isArray(ids) && ids.length ? new Set(ids) : null;
+    const q = marcadas ? '' : Core.norm(busca || '');
     const grupos = new Map();
     for (const v of Core.vendasDoPeriodo(data, mes, ano)) {
+      if (marcadas && !marcadas.has(v.id)) continue;
       if (q && !Core.norm(v.cliente).includes(q)) continue;
       const k = Core.norm(v.cliente);
       if (!grupos.has(k)) grupos.set(k, { cliente: v.cliente, vendas: [] });
@@ -58,9 +60,9 @@
   }
 
   /** Extrato de consumo por cliente (Planilha Principal): uma página por cliente, com o total a pagar. */
-  function extratoClientesHTML(data, mes, ano, busca, agora) {
+  function extratoClientesHTML(data, mes, ano, busca, agora, ids) {
     const gerado = (agora || new Date()).toLocaleString('pt-BR');
-    const grupos = vendasPorCliente(data, mes, ano, busca);
+    const grupos = vendasPorCliente(data, mes, ano, busca, ids);
     if (!grupos.length) {
       return paginaExtrato('Extrato de consumo', `${topoExtrato('Extrato de consumo', mes, ano, gerado)}<div class="vazio">Nenhuma venda encontrada${busca ? ` para "${esc(busca)}"` : ''} neste período.</div>`);
     }
@@ -79,11 +81,12 @@
   }
 
   /** Extrato de um estabelecimento no período: entradas, saídas e saldo. */
-  function extratoEstabHTML(data, estabId, mes, ano, agora) {
+  function extratoEstabHTML(data, estabId, mes, ano, agora, ids) {
     const e = Core.findEstab(data, estabId);
     if (!e) throw new Error('Estabelecimento não encontrado.');
     const gerado = (agora || new Date()).toLocaleString('pt-BR');
-    const ls = Core.lancsDoPeriodo(data, e.id, mes, ano);
+    const marcados = Array.isArray(ids) && ids.length ? new Set(ids) : null;
+    const ls = Core.lancsDoPeriodo(data, e.id, mes, ano).filter((l) => !marcados || marcados.has(l.id));
     const t = Core.totais(ls);
     const cls = (v) => (v < 0 ? 'neg' : '');
     const corpo = ls.length

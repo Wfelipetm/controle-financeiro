@@ -224,18 +224,20 @@ function registrarIPC() {
     salvarPdf('Salvar relatório em PDF', `Controle Financeiro - ${rotulo(mes, ano)}.pdf`, () => relatorioHTML(store.data, mes, ano)));
 
   // extrato de consumo dos clientes da Planilha Principal (o da busca, ou todos do período)
-  handle('principal:pdf', (_e, { mes, ano, busca }) => {
-    const grupos = vendasPorCliente(store.data, mes, ano, busca);
+  const soIds = (ids) => (Array.isArray(ids) ? ids.filter((x) => typeof x === 'string').slice(0, 5000) : []);
+  handle('principal:pdf', (_e, { mes, ano, busca, ids }) => {
+    const marcadas = soIds(ids);
+    const grupos = vendasPorCliente(store.data, mes, ano, busca, marcadas);
     if (!grupos.length) return { ok: false, error: busca ? `Nenhuma venda de "${busca}" em ${Core.periodoLabel(mes, ano)}.` : `Nenhuma venda em ${Core.periodoLabel(mes, ano)}.` };
     const quem = grupos.length === 1 ? grupos[0].cliente : `${grupos.length} clientes`;
-    return salvarPdf('Salvar extrato em PDF', `Extrato - ${quem} - ${rotulo(mes, ano)}.pdf`, () => extratoClientesHTML(store.data, mes, ano, busca));
+    return salvarPdf('Salvar extrato em PDF', `Extrato - ${quem} - ${rotulo(mes, ano)}.pdf`, () => extratoClientesHTML(store.data, mes, ano, busca, undefined, marcadas));
   });
 
   // extrato de um estabelecimento no período
-  handle('estab:pdf', (_e, { estabId, mes, ano }) => {
+  handle('estab:pdf', (_e, { estabId, mes, ano, ids }) => {
     const e = Core.findEstab(store.data, estabId);
     if (!e) return { ok: false, error: 'Estabelecimento não encontrado.' };
-    return salvarPdf('Salvar extrato em PDF', `Extrato - ${e.nome} - ${rotulo(mes, ano)}.pdf`, () => extratoEstabHTML(store.data, estabId, mes, ano));
+    return salvarPdf('Salvar extrato em PDF', `Extrato - ${e.nome} - ${rotulo(mes, ano)}.pdf`, () => extratoEstabHTML(store.data, estabId, mes, ano, undefined, soIds(ids)));
   });
 
   handle('backup:save', async () => {

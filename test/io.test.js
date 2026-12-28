@@ -140,3 +140,19 @@ test('Extrato de estabelecimento: entradas, saídas e saldo do período', () => 
   assert.ok(/Nenhum lançamento/.test(extratoEstabHTML(d, e.id, 1, 2026)));
   assert.throws(() => extratoEstabHTML(d, 'x', 11, 2026));
 });
+
+test('Extratos só com o que foi marcado', () => {
+  const d = C.emptyData();
+  const a = C.addVenda(d, { cliente: 'INGRID', data: '2026-11-03', itens: [{ produto: '1 SAND', valor: '10' }] });
+  C.addVenda(d, { cliente: 'INGRID', data: '2026-11-04', itens: [{ produto: '1 AGUA', valor: '3' }] });
+  const c = C.addVenda(d, { cliente: 'LÉO', data: '2026-11-05', itens: [{ produto: '1 CAFE', valor: '2' }] });
+  const h = extratoClientesHTML(d, 11, 2026, 'ingrid', undefined, [a.id, c.id]);
+  assert.strictEqual((h.match(/<section class="extrato"/g) || []).length, 2, 'marcadas valem mais que a busca');
+  assert.ok(h.includes('R$ 10,00') && !h.includes('R$ 3,00') && h.includes('R$ 2,00'));
+  const e = C.addEstab(d, 'Invictus');
+  const l1 = C.addLanc(d, { estabId: e.id, data: '2026-11-03', tipo: 'entrada', valor: '110', forma: 'Pix' });
+  C.addLanc(d, { estabId: e.id, data: '2026-11-10', tipo: 'saida', valor: '50', forma: 'Dinheiro' });
+  const x = extratoEstabHTML(d, e.id, 11, 2026, undefined, [l1.id]);
+  assert.ok(x.includes('R$ 110,00') && !x.includes('R$ 50,00'));
+  assert.ok(extratoEstabHTML(d, e.id, 11, 2026, undefined, []).includes('R$ 50,00'), 'lista vazia = todos');
+});

@@ -424,3 +424,10 @@ td.n { white-space: nowrap; }
 
 .pv-dica { margin: -.4rem 0 .9rem; }
 .banner-actions .swap { display: flex; align-items: center; gap: .5rem; }
+
+/* caixinhas para escolher o que entra no extrato */
+th.sel, td.sel { width: 2.6rem; padding-right: 0; text-align: center; }
+td.sel input, th.sel input { width: 1.15rem; height: 1.15rem; accent-color: var(--azul); cursor: pointer; vertical-align: middle; }
+th.sel input { accent-color: #fff; }
+tbody tr.marcada td { background: #F1E8FF; }
+.sel-barra { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; margin: 0 0 .6rem; padding: .55rem .9rem; border-radius: 10px; background: var(--azul-claro); border: 1px solid #cdbfe6; color: var(--azul-esc); font-size: .92rem; }

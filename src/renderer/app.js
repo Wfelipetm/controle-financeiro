@@ -17,7 +17,7 @@
     form: { data: C.todayISO(), tipo: 'entrada', forma: 'Dinheiro', valor: '' },
     formError: '', estabError: '', busca: '',
     // Planilha Principal (vendas por cliente) tem período e formulário próprios
-    pMes: agora.getMonth() + 1, pAno: agora.getFullYear(), pPag: 1, pBusca: '', pResumoTodos: false, pEditId: null, pFlashId: null, pError: '',
+    pMes: agora.getMonth() + 1, pAno: agora.getFullYear(), pPag: 1, pBusca: '', pSel: new Set(), eSel: new Set(), pResumoTodos: false, pEditId: null, pFlashId: null, pError: '',
     pForm: novaVendaForm(),
   };
   const PADRAO = ['Projeto', 'Invictus', 'Delivery', 'Loja', 'Contecnica'];
@@ -227,6 +227,12 @@
     const total = C.vendasDoPeriodo(S.data, S.pMes, S.pAno).length;
     return filtrando() ? `${vendasFiltradas().length} de ${total}` : String(total);
   }
+  // vendas marcadas para o extrato (só valem as do período na tela)
+  const vendasMarcadas = () => C.vendasDoPeriodo(S.data, S.pMes, S.pAno).filter((v) => S.pSel.has(v.id));
+  function barraMarcadas(qtd, rotulo, total, acao) {
+    if (!qtd) return '';
+    return `<div class="sel-barra" role="status"><span><b>${qtd} ${rotulo}${qtd === 1 ? '' : 's'} marcad${rotulo.endsWith('o') ? 'o' : 'a'}${qtd === 1 ? '' : 's'}</b> para o extrato · ${total}</span><button class="link-btn" data-action="${acao}">Desmarcar tudo</button></div>`;
+  }
   function listaVendasHTML() {
     const vs = vendasFiltradas();
     if (!vs.length) {
@@ -235,13 +241,16 @@
     const paginas = Math.max(1, Math.ceil(vs.length / VENDAS_POR_PAGINA));
     if (S.pPag > paginas) S.pPag = paginas; if (S.pPag < 1) S.pPag = 1;
     const pagina = vs.slice((S.pPag - 1) * VENDAS_POR_PAGINA, S.pPag * VENDAS_POR_PAGINA);
-    const corpo = pagina.map((v) => `<tr data-id="${esc(v.id)}" class="${v.id === S.pFlashId ? 'flash' : ''}"><td>${C.fmtDate(v.data)}</td><td><b>${esc(v.cliente)}</b></td>
+    const corpo = pagina.map((v) => `<tr data-id="${esc(v.id)}" class="${v.id === S.pFlashId ? 'flash' : ''} ${S.pSel.has(v.id) ? 'marcada' : ''}"><td class="sel"><input type="checkbox" class="pSelV" data-id="${esc(v.id)}" ${S.pSel.has(v.id) ? 'checked' : ''} aria-label="Incluir a venda de ${esc(v.cliente)} de ${C.fmtDate(v.data)} no extrato"></td><td>${C.fmtDate(v.data)}</td><td><b>${esc(v.cliente)}</b></td>
       <td><div class="pv-chips">${v.itens.map((it) => `<span class="pv-chip">${esc(it.produto)} <b>${C.fmtBRL(it.valor)}</b></span>`).join('')}</div></td>
       <td class="n"><b>${C.fmtBRL(C.totalVenda(v))}</b></td>
       <td class="acoes"><button class="link-btn" data-action="editVenda" data-id="${esc(v.id)}">Editar</button><button class="link-btn red" data-action="delVenda" data-id="${esc(v.id)}">Excluir</button></td></tr>`).join('');
     const soma = vs.reduce((acc, v) => acc + C.totalVenda(v), 0);
     const achou = filtrando() ? `<div class="pv-achou">${vs.length} venda${vs.length === 1 ? '' : 's'} encontrada${vs.length === 1 ? '' : 's'} · total <b>${C.fmtBRL(soma)}</b></div>` : '';
-    return `${achou}<div class="table-wrap"><table><thead><tr><th>Data</th><th>Cliente</th><th>Produtos</th><th class="n">Total</th><th></th></tr></thead><tbody>${corpo}</tbody></table></div>${paginacao(vs.length, S.pPag, paginas)}`;
+    const marc = vendasMarcadas();
+    const todasMarcadas = vs.every((v) => S.pSel.has(v.id));
+    const barra = barraMarcadas(marc.length, 'venda', `total ${C.fmtBRL(marc.reduce((a, v) => a + C.totalVenda(v), 0))}`, 'pSelLimpar');
+    return `${achou}${barra}<div class="table-wrap"><table><thead><tr><th class="sel"><input type="checkbox" id="pSelTodas" ${todasMarcadas ? 'checked' : ''} title="Marcar todas as vendas da lista" aria-label="Marcar todas as vendas da lista"></th><th>Data</th><th>Cliente</th><th>Produtos</th><th class="n">Total</th><th></th></tr></thead><tbody>${corpo}</tbody></table></div>${paginacao(vs.length, S.pPag, paginas)}`;
   }
   function secaoVendasHTML() {
     return `<h2 class="sec" id="vendasTopo">Vendas de ${esc(C.periodoLabel(S.pMes, S.pAno))} (<span id="vendasCont">${contagemVendasHTML()}</span>)</h2>
@@ -250,7 +259,7 @@
         <button class="btn light small" data-action="pLimparFiltros">Limpar</button>
         <button class="btn small" data-action="pPdf" title="Gera o extrato com o total a pagar">Extrato em PDF</button>
       </div>
-      <div class="hint pv-dica">O extrato em PDF sai para o cliente buscado. Sem busca, sai um extrato por cliente do período (uma página para cada).</div>
+      <div class="hint pv-dica">Marque as vendas que devem entrar no extrato. Sem nada marcado, sai o extrato do cliente buscado ou, sem busca, um por cliente do período (uma página para cada).</div>
       <div id="vendasLista">${listaVendasHTML()}</div>`;
   }
 
@@ -317,7 +326,7 @@
     if (f.forma && !formas.includes(f.forma)) formas.push(f.forma);
     const optFormas = formas.map((x) => `<option ${x === f.forma ? 'selected' : ''}>${esc(x)}</option>`).join('');
 
-    const linhas = ls.map((l) => `<tr data-id="${esc(l.id)}" class="${l.id === S.flashId ? 'flash' : ''}"><td>${C.fmtDate(l.data)}</td>
+    const linhas = ls.map((l) => `<tr data-id="${esc(l.id)}" class="${l.id === S.flashId ? 'flash' : ''} ${S.eSel.has(l.id) ? 'marcada' : ''}"><td class="sel"><input type="checkbox" class="eSelL" data-id="${esc(l.id)}" ${S.eSel.has(l.id) ? 'checked' : ''} aria-label="Incluir o lançamento de ${C.fmtDate(l.data)} no extrato"></td><td>${C.fmtDate(l.data)}</td>
       <td class="n entrada-v">${l.entrada ? C.fmtBRL(l.entrada) : ''}</td><td class="n saida-v">${l.saida ? C.fmtBRL(l.saida) : ''}</td><td>${esc(l.forma)}</td>
       <td class="acoes"><button class="link-btn" data-action="editLanc" data-id="${esc(l.id)}">Editar</button><button class="link-btn red" data-action="delLanc" data-id="${esc(l.id)}">Excluir</button></td></tr>`).join('');
 
@@ -344,8 +353,13 @@
         ${S.formError ? `<div class="form-error">${esc(S.formError)}</div>` : '<div class="hint">Exemplo de valor: 1.200,50 &nbsp;·&nbsp; Aperte Enter para salvar.</div>'}
       </form>
       <h2 style="color:var(--azul);font-size:1.15rem;margin:1.2rem 0 .6rem">Lançamentos de ${esc(C.periodoLabel(S.mes, S.ano))} (${ls.length})</h2>
-      ${ls.length ? `<div class="table-wrap"><table><thead><tr><th>Data</th><th class="n">Entrada</th><th class="n">Saída</th><th>Forma de pagamento</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`
+      ${ls.length ? `${barraLanc(ls)}<div class="table-wrap"><table><thead><tr><th class="sel"><input type="checkbox" id="eSelTodos" ${ls.every((l) => S.eSel.has(l.id)) ? 'checked' : ''} title="Marcar todos os lançamentos" aria-label="Marcar todos os lançamentos"></th><th>Data</th><th class="n">Entrada</th><th class="n">Saída</th><th>Forma de pagamento</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`
         : `<div class="card empty">Nenhum lançamento em ${esc(C.periodoLabel(S.mes, S.ano))}.<br>Use o formulário acima para lançar, ou troque o mês.</div>`}`;
+  }
+
+  function barraLanc(ls) {
+    const m = ls.filter((l) => S.eSel.has(l.id)); const t = C.totais(m);
+    return barraMarcadas(m.length, 'lançamento', `entradas ${C.fmtBRL(t.entrada)} · saídas ${C.fmtBRL(t.saida)} · saldo ${C.fmtBRL(t.saldo)}`, 'eSelLimpar');
   }
 
   function estabRows(filtro) {
@@ -508,18 +522,20 @@
     const id = el.dataset.id;
     switch (action) {
       case 'nav': S.view = { name: el.dataset.view, estabId: null }; S.editId = null; S.formError = ''; S.estabError = ''; S.pError = ''; render(); break;
-      case 'goEstab': S.view = { name: 'estab', estabId: id }; S.editId = null; S.formError = ''; S.form.valor = ''; render(); break;
+      case 'goEstab': S.view = { name: 'estab', estabId: id }; S.eSel.clear(); S.editId = null; S.formError = ''; S.form.valor = ''; render(); break;
       case 'pPrev': shiftPeriodP(-1); S.pPag = 1; render(); break;
       case 'pNext': shiftPeriodP(1); S.pPag = 1; render(); break;
       case 'pResumoToggle': S.pResumoTodos = !S.pResumoTodos; render(); break;
       case 'pPdf': case 'estabPdf': {
         const res = action === 'pPdf'
-          ? await api.principalPdf({ mes: S.pMes, ano: S.pAno, busca: S.pBusca.trim() })
-          : await api.estabPdf({ estabId: S.view.estabId, mes: S.mes, ano: S.ano });
+          ? await api.principalPdf({ mes: S.pMes, ano: S.pAno, busca: S.pBusca.trim(), ids: vendasMarcadas().map((v) => v.id) })
+          : await api.estabPdf({ estabId: S.view.estabId, mes: S.mes, ano: S.ano, ids: C.lancsDoPeriodo(S.data, S.view.estabId, S.mes, S.ano).filter((l) => S.eSel.has(l.id)).map((l) => l.id) });
         if (res.canceled) break;
         if (!res.ok) { toast(res.error, { erro: true }); break; }
         toast('Extrato salvo.', { action: { label: 'Mostrar na pasta', fn: () => api.showInFolder(res.path) } }); break;
       }
+      case 'pSelLimpar': S.pSel.clear(); { const l = $('#vendasLista'); if (l) l.innerHTML = listaVendasHTML(); } break;
+      case 'eSelLimpar': S.eSel.clear(); render(); break;
       case 'pLimparFiltros': S.pBusca = ''; S.pPag = 1; render(); break;
       case 'pPag': S.pPag = Number(el.dataset.pag) || 1; render(); { const t = $('#vendasTopo'); if (t) t.scrollIntoView({ block: 'start' }); } break;
       case 'pHoje': { const n = new Date(); S.pMes = n.getMonth() + 1; S.pAno = n.getFullYear(); S.pPag = 1; render(); break; }
@@ -539,6 +555,7 @@
         const res = await call('deleteVenda', { id });
         if (!res.ok) { toast(res.error, { erro: true }); break; }
         if (S.pEditId === id) { S.pEditId = null; S.pForm = novaVendaForm(); S.pSkip = true; }
+        S.pSel.delete(id);
         render(); toast('Venda excluída.'); break;
       }
       case 'exportPrincipal': {
@@ -574,6 +591,7 @@
         const res = await call('deleteLanc', { id });
         if (!res.ok) { toast(res.error, { erro: true }); break; }
         if (S.editId === id) S.editId = null;
+        S.eSel.delete(id);
         render(); toast('Lançamento excluído.'); break;
       }
       case 'renameEstab': {
@@ -757,11 +775,24 @@
     handleAction(el.dataset.action, el).catch((err) => toast('Algo deu errado: ' + err.message, { erro: true }));
   });
   document.addEventListener('change', (e) => {
+    const cx = e.target;
+    if (cx.classList && (cx.classList.contains('pSelV') || cx.id === 'pSelTodas')) {
+      const ids = cx.id === 'pSelTodas' ? vendasFiltradas().map((v) => v.id) : [cx.dataset.id];
+      ids.forEach((id) => (cx.checked ? S.pSel.add(id) : S.pSel.delete(id)));
+      const l = $('#vendasLista'); if (l) l.innerHTML = listaVendasHTML();
+      return;
+    }
+    if (cx.classList && (cx.classList.contains('eSelL') || cx.id === 'eSelTodos')) {
+      const ids = cx.id === 'eSelTodos' ? C.lancsDoPeriodo(S.data, S.view.estabId, S.mes, S.ano).map((l) => l.id) : [cx.dataset.id];
+      ids.forEach((id) => (cx.checked ? S.eSel.add(id) : S.eSel.delete(id)));
+      const top = $('#main').scrollTop; render(); $('#main').scrollTop = top;
+      return;
+    }
     if (e.target.id === 'selMes') { S.mes = Number(e.target.value); render(); }
     else if (e.target.id === 'selAno') { S.ano = Number(e.target.value); render(); }
     else if (e.target.id === 'pSelMes') { S.pMes = Number(e.target.value); S.pPag = 1; render(); }
     else if (e.target.id === 'pSelAno') { S.pAno = Number(e.target.value); S.pPag = 1; render(); }
-    else if (e.target.id === 'selEstab') { S.view = { name: 'estab', estabId: e.target.value }; S.editId = null; S.formError = ''; S.form.valor = ''; render(); }
+    else if (e.target.id === 'selEstab') { S.view = { name: 'estab', estabId: e.target.value }; S.eSel.clear(); S.editId = null; S.formError = ''; S.form.valor = ''; render(); }
   });
   document.addEventListener('input', (e) => {
     const alvo = e.target;
