@@ -7,7 +7,7 @@ const path = require('path');
 const raiz = path.join(__dirname, '..');
 const R = (f) => fs.readFileSync(path.join(raiz, 'src', 'renderer', f), 'utf8');
 const svgUri = (f) => 'data:image/svg+xml;base64,' + fs.readFileSync(path.join(raiz, 'src', 'renderer', 'img', f)).toString('base64');
-const uris = { 'brand-mark.svg': svgUri('brand-mark.svg'), 'finance-illustration.svg': svgUri('finance-illustration.svg'), 'background-waves.svg': svgUri('background-waves.svg') };
+const uris = { 'logo-acai-da-gi.svg': svgUri('logo-acai-da-gi.svg'), 'brand-mark.svg': svgUri('brand-mark.svg'), 'finance-illustration.svg': svgUri('finance-illustration.svg'), 'background-waves.svg': svgUri('background-waves.svg') };
 const trocaImgs = (s) => s.replace(/img\/([\w-]+\.svg)/g, (_m, n) => uris[n]);
 
 // corpo da página (sem <head>, sem <script src>)
@@ -170,6 +170,7 @@ ${css}
 </style>
 ${corpo}
 <script>${R('core.js')}</script>
+<script>window.EXTRATO_LOGO = ${JSON.stringify(uris['logo-acai-da-gi.svg'])};</script>
 <script>${fs.readFileSync(path.join(raiz, 'src', 'extrato.js'), 'utf8')}</script>
 <script>${mock}</script>
 <script>${R('app.js')}</script>

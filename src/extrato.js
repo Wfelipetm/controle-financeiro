@@ -1,9 +1,13 @@
 /* Extratos para enviar a quem vai pagar: clientes da Planilha Principal e estabelecimentos.
  * Gera o HTML que vira PDF (A4). Roda no processo principal e também na prévia do navegador. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./renderer/core.js'));
-  else root.Extrato = factory(root.Core);
-})(typeof self !== 'undefined' ? self : this, function (Core) {
+  if (typeof module === 'object' && module.exports) {
+    // logo da cliente embutido no PDF (o arquivo fica junto da tela do sistema)
+    let logo = '';
+    try { logo = 'data:image/svg+xml;base64,' + require('fs').readFileSync(require('path').join(__dirname, 'renderer', 'img', 'logo-acai-da-gi.svg')).toString('base64'); } catch (_) { /* sem logo: usa a sigla */ }
+    module.exports = factory(require('./renderer/core.js'), logo);
+  } else root.Extrato = factory(root.Core, root.EXTRATO_LOGO || '');
+})(typeof self !== 'undefined' ? self : this, function (Core, LOGO) {
   'use strict';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -22,6 +26,7 @@
 
     .cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 14px; border-bottom: 2px solid var(--tinta); }
     .marca { display: flex; align-items: center; gap: 11px; }
+    .logo { width: 62px; height: 62px; border-radius: 50%; display: block; }
     .sigla { width: 40px; height: 40px; border-radius: 9px; background: var(--marca); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13pt; letter-spacing: .5px; }
     .emissor { font-size: 15pt; font-weight: 700; letter-spacing: -.2px; line-height: 1.1; }
     .emissor small { display: block; font-size: 8pt; font-weight: 400; color: var(--suave); letter-spacing: .3px; margin-top: 2px; }
@@ -91,7 +96,7 @@
     return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>${CSS_EXTRATO}</style></head><body>${corpo}</body></html>`;
   }
   function cabecalho(tipo, mes, ano) {
-    return `<header class="cab"><div class="marca"><div class="sigla">${esc(SIGLA)}</div><div class="emissor">${esc(EMISSOR)}<small>Extrato emitido pelo Controle Financeiro</small></div></div>
+    return `<header class="cab"><div class="marca">${LOGO ? `<img class="logo" src="${LOGO}" alt="${esc(EMISSOR)}">` : `<div class="sigla">${esc(SIGLA)}</div>`}<div class="emissor">${esc(EMISSOR)}<small>Extrato emitido pelo Controle Financeiro</small></div></div>
       <div class="doc"><div class="tipo">${esc(tipo)}</div><div class="ref">${esc(Core.periodoLabel(mes, ano))}</div></div></header>`;
   }
   function meta(rotulo, nome, mes, ano, agora) {

@@ -431,3 +431,7 @@ td.sel input, th.sel input { width: 1.15rem; height: 1.15rem; accent-color: var(
 th.sel input { accent-color: #fff; }
 tbody tr.marcada td { background: #F1E8FF; }
 .sel-barra { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; margin: 0 0 .6rem; padding: .55rem .9rem; border-radius: 10px; background: var(--azul-claro); border: 1px solid #cdbfe6; color: var(--azul-esc); font-size: .92rem; }
+
+/* logo da cliente (Açaí da Gi) */
+.login-logo-cliente { display: block; width: 7.4rem; height: 7.4rem; margin: -.4rem auto .7rem; border-radius: 50%; background: #fff; box-shadow: 0 10px 30px rgba(10,0,30,.45), 0 0 0 3px rgba(214,180,255,.5); }
+.sb-logo { width: 2.9rem; height: 2.9rem; padding: 0; background: #fff; object-fit: contain; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
