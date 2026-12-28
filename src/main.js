@@ -58,10 +58,19 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => win.show());
+  // se por algum motivo o ready-to-show não vier, mostra assim mesmo (nunca fica aberto e invisível)
+  const w = win;
+  setTimeout(() => { if (!w.isDestroyed() && !w.isVisible()) w.show(); }, 4000);
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.on('closed', () => { win = null; auth.logout(); });
+  win.on('closed', () => {
+    win = null; auth.logout();
+    // fechou a janela principal: fecha qualquer janela escondida que tenha sobrado (ex.: geração de PDF)
+    // e encerra o programa de verdade, para ele não ficar preso no Gerenciador de Tarefas
+    for (const outra of BrowserWindow.getAllWindows()) { try { outra.destroy(); } catch (_) { /* ignora */ } }
+    if (process.platform !== 'darwin') app.quit();
+  });
 }
 
 function pushAndSave(fn) {
@@ -193,6 +202,8 @@ function registrarIPC() {
     return res.ok ? { ok: true, data: res.data, resumo: res.result } : res;
   });
 
+  // nenhuma etapa do PDF pode ficar esperando para sempre (senão a janela invisível nunca fecha)
+  const comLimite = (p, ms = 30000) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('tempo esgotado')), ms))]);
   // pergunta onde salvar e transforma o HTML em PDF (A4) numa janela invisível
   async function salvarPdf(titulo, nomeArquivo, gerarHtml) {
     const nomeSeguro = nomeArquivo.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -207,13 +218,13 @@ function registrarIPC() {
     try {
       fs.writeFileSync(tmp, gerarHtml(), 'utf8');
       hidden = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
-      await hidden.loadFile(tmp);
-      const pdf = await hidden.webContents.printToPDF({
+      await comLimite(hidden.loadFile(tmp));
+      const pdf = await comLimite(hidden.webContents.printToPDF({
         pageSize: 'A4', printBackground: true, displayHeaderFooter: true,
         headerTemplate: '<div></div>',
         // rodapé em todas as páginas: quem emitiu e a numeração
         footerTemplate: '<div style="width:100%;padding:0 15mm;font-family:Segoe UI,Arial,sans-serif;font-size:7.5pt;color:#6a6380;display:flex;justify-content:space-between"><span>Açaí da Gi · Controle Financeiro</span><span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div>',
-      });
+      }));
       fs.writeFileSync(r.filePath, pdf);
       return { ok: true, path: r.filePath };
     } catch (err) {
@@ -337,7 +348,13 @@ function registrarIPC() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  // clicou no ícone com o programa já aberto: traz a janela para frente; se ela não existir mais, abre de novo
+  app.on('second-instance', () => {
+    if (!win || win.isDestroyed()) { createWindow(); return; }
+    if (win.isMinimized()) win.restore();
+    if (!win.isVisible()) win.show();
+    win.focus();
+  });
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null);
     store.load();

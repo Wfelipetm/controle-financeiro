@@ -1,7 +1,7 @@
 {
   "name": "controle-financeiro",
   "productName": "Controle Financeiro",
-  "version": "1.1.14",
+  "version": "1.1.15",
   "description": "Controle financeiro por estabelecimento (entradas e saídas)",
   "main": "src/main.js",
   "author": "Aleijado",
@@ -15,7 +15,7 @@
   },
   "build": {
     "releaseInfo": {
-      "releaseNotes": "- Ao clicar em Extrato em PDF, aparece primeiro uma prévia do extrato na tela. Baixe o PDF só se quiser, ou feche sem baixar."
+      "releaseNotes": "- Corrigido: ao fechar o sistema, às vezes ele continuava aberto escondido e não abria de novo. Agora ele fecha por completo e, se algo ficar preso, clicar no ícone abre a janela normalmente."
     },
     "appId": "br.com.controlefinanceiro.app",
     "productName": "Controle Financeiro",
