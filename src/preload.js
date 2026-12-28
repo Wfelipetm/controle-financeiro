@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('api', {
   op: (name, payload) => ipcRenderer.invoke('op', name, payload),
   exportExcel: (periodo) => ipcRenderer.invoke('export:excel', periodo),
   exportPdf: (periodo) => ipcRenderer.invoke('export:pdf', periodo),
+  principalPdf: (filtro) => ipcRenderer.invoke('principal:pdf', filtro),
+  estabPdf: (filtro) => ipcRenderer.invoke('estab:pdf', filtro),
   backupSave: () => ipcRenderer.invoke('backup:save'),
   backupRestore: () => ipcRenderer.invoke('backup:restore'),
   exportPrincipal: (periodo) => ipcRenderer.invoke('principal:exportar', periodo),

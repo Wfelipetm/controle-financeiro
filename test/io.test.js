@@ -104,3 +104,39 @@ test('Planilha Principal: exporta no layout da planilha e importa de volta sem d
   assert.strictEqual(mergePrincipal(outro, p).novas, 2);
   assert.strictEqual(C.resumoVendas(outro, 11, 2026).total.total, 4500);
 });
+
+// ---------- extratos em PDF ----------
+const { extratoClientesHTML, extratoEstabHTML, vendasPorCliente } = require('../src/exporter.js');
+
+test('Extrato de clientes: busca, uma página por cliente e total a pagar', () => {
+  const d = C.emptyData();
+  C.addVenda(d, { cliente: 'INGRID', data: '2026-11-03', itens: [{ produto: '1 SAND', valor: '10' }, { produto: '1 CAFE', valor: '2,5' }] });
+  C.addVenda(d, { cliente: 'Ingrid', data: '2026-11-04', itens: [{ produto: '1 AGUA', valor: '3' }] });
+  C.addVenda(d, { cliente: 'LÉO', data: '2026-11-05', itens: [{ produto: '1 AÇAÍ 500ML', valor: '17' }] });
+  C.addVenda(d, { cliente: 'INGRID', data: '2026-12-01', itens: [{ produto: '1 CAFE', valor: '99' }] }); // outro mês: fica de fora
+  const uma = extratoClientesHTML(d, 11, 2026, 'ingr');
+  assert.strictEqual((uma.match(/<section class="extrato"/g) || []).length, 1);
+  assert.ok(uma.includes('INGRID') && !uma.includes('LÉO'));
+  assert.ok(uma.includes('Total a pagar') && uma.includes('R$ 15,50'));
+  assert.ok(uma.includes('2 compras'));
+  assert.ok(!uma.includes('R$ 99,00'), 'venda de outro mês não entra');
+  const todas = extratoClientesHTML(d, 11, 2026, '');
+  assert.strictEqual((todas.match(/<section class="extrato"/g) || []).length, 2);
+  assert.ok(todas.includes('R$ 17,00'));
+  assert.ok(/Nenhuma venda encontrada/.test(extratoClientesHTML(d, 11, 2026, 'ninguem')));
+  assert.strictEqual(vendasPorCliente(d, 11, 2026, 'leo').length, 1, 'busca ignora acento');
+  assert.ok(!/<script/i.test(extratoClientesHTML(d, 11, 2026, '<script>')), 'texto buscado é escapado');
+});
+
+test('Extrato de estabelecimento: entradas, saídas e saldo do período', () => {
+  const d = C.emptyData();
+  const e = C.addEstab(d, 'Invictus');
+  C.addLanc(d, { estabId: e.id, data: '2026-11-03', tipo: 'entrada', valor: '110', forma: 'Pix' });
+  C.addLanc(d, { estabId: e.id, data: '2026-11-10', tipo: 'saida', valor: '50', forma: 'Dinheiro' });
+  C.addLanc(d, { estabId: e.id, data: '2026-10-10', tipo: 'entrada', valor: '999', forma: 'Pix' });
+  const h = extratoEstabHTML(d, e.id, 11, 2026);
+  assert.ok(h.includes('Invictus') && h.includes('R$ 110,00') && h.includes('R$ 50,00') && h.includes('R$ 60,00'));
+  assert.ok(!h.includes('R$ 999,00'));
+  assert.ok(/Nenhum lançamento/.test(extratoEstabHTML(d, e.id, 1, 2026)));
+  assert.throws(() => extratoEstabHTML(d, 'x', 11, 2026));
+});

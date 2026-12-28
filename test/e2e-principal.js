@@ -70,6 +70,11 @@ app.whenReady().then(async () => {
     await js(`document.querySelector('[data-action=pLimparFiltros]').click()`); await sleep(300);
     ok((await js(`document.getElementById('pBusca').value`)) === '', 'limpar filtros esvazia os campos');
     await shot('pp-5-filtros');
+    // extrato em PDF: sem venda para a busca, avisa em vez de abrir a janela de salvar
+    ok(await js(`!!document.querySelector('[data-action=pPdf]')`), 'botão Extrato em PDF na Planilha Principal');
+    await js(`(()=>{const i=document.getElementById('pBusca');i.value='ninguem-assim';i.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-action=pPdf]').click();})()`); await sleep(600);
+    ok((await js(`document.getElementById('toast').innerText`)).includes('Nenhuma venda de "ninguem-assim"'), 'extrato sem vendas avisa');
+    await js(`document.querySelector('[data-action=pLimparFiltros]').click()`); await sleep(300);
     await js(`document.querySelector('[data-action=pPrev]').click()`); await sleep(300);
     ok((await js(`__cf.S.pPag`)) === 1, 'trocar de mês volta para a página 1');
     // independência: nada de estabelecimentos/lançamentos criados

@@ -23,6 +23,7 @@ app.whenReady().then(async () => {
     await shot('02-estab-erro');
     await js(`document.querySelector('#fValor').value='80';document.querySelector('#formLanc').requestSubmit()`); await sleep(500);
     await shot('03-estab');
+    console.log(await js(`!!document.querySelector('[data-action=estabPdf]')`) ? 'OK   botão Extrato em PDF no estabelecimento' : 'FALHA botão Extrato em PDF no estabelecimento');
     const txt = await js(`document.querySelector('#main').innerText`);
     fs.writeFileSync(path.join(OUT, 'estab.txt'), txt);
     await js(`document.querySelector('#nav [data-action=nav][data-view=resumo]').click()`); await sleep(300);

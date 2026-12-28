@@ -23,6 +23,9 @@ body { overflow: auto; }
 .prev-tag { margin-left: auto; margin-right: 1rem; font-style: normal; font-size: .75rem; padding: .15rem .6rem; border-radius: 999px; background: rgba(192,132,252,.25); color: #F1E6FF; white-space: nowrap; }
 .prev-hint { margin: .6rem 0 0; text-align: center; font-size: .8rem; color: #CDB5F0; }
 #login, #app { min-height: 560px; }
+#prevExtrato { position: fixed; inset: 0; z-index: 200; background: rgba(30,10,60,.6); display: flex; flex-direction: column; align-items: center; padding: 1rem; gap: .6rem; }
+#prevExtrato .pe-barra { width: min(52rem, 100%); display: flex; justify-content: space-between; align-items: center; gap: 1rem; color: #fff; font-weight: 600; }
+#prevExtrato .pe-folha { width: min(52rem, 100%); flex: 1; overflow: auto; border-radius: 8px; background: #fff; color: #222; }
 @media (max-width: 760px) {
   #main { padding: 1rem; }
   .table-wrap { overflow-x: auto; }
@@ -57,6 +60,34 @@ const mock = `
   ];
   mov.forEach(([i, m, d, tipo, valor, forma]) => C.addLanc(data, { estabId: data.estabelecimentos[i].id, data: iso(m, d), tipo, valor, forma }));
 
+  // vendas de exemplo da Planilha Principal (nomes fictícios)
+  const CLIENTES = ['ANA PAULA', 'BRUNO', 'CARLA', 'DIEGO', 'EDUARDA', 'FÁBIO', 'GABRIELA', 'HENRIQUE', 'ÍRIS', 'JOÃO'];
+  const PRODUTOS = [['1 CAFE', '2,50'], ['1 SAND', '10,00'], ['1 AGUA', '3,00'], ['1 AÇAÍ 300ML', '12,00'], ['1 SUCO LATA', '7,00'], ['1 BARRINHA', '6,00'], ['1 AGUA C/ GÁS', '4,00'], ['1 PAÇOCA', '1,00'], ['1 AÇAÍ 500ML', '17,00']];
+  let semente = 7; const sorteio = (n) => { semente = (semente * 16807) % 2147483647; return semente % n; };
+  const hoje = new Date().getDate();
+  [[0, Math.max(1, Math.min(hoje, 28)), 45], [1, 28, 60]].forEach(([m, ultimoDia, qtd]) => {
+    for (let k = 0; k < qtd; k++) {
+      const dia = 1 + Math.floor((k * ultimoDia) / qtd);
+      const itens = []; const n = 1 + sorteio(3);
+      for (let j = 0; j < n; j++) { const p = PRODUTOS[sorteio(PRODUTOS.length)]; itens.push({ produto: p[0], valor: p[1] }); }
+      C.addVenda(data, { cliente: CLIENTES[sorteio(CLIENTES.length)], data: iso(m, dia), itens });
+    }
+  });
+
+  // extrato: no aplicativo vira PDF; na prévia abre por cima da tela
+  function mostrarExtrato(html) {
+    const velho = document.getElementById('prevExtrato'); if (velho) velho.remove();
+    const el = document.createElement('div'); el.id = 'prevExtrato';
+    el.innerHTML = '<div class="pe-barra"><span>Prévia do extrato. No aplicativo, ele é salvo em PDF para enviar.</span><button class="btn small" type="button">Fechar</button></div><div class="pe-folha"></div>';
+    // o extrato é um documento inteiro: o estilo e o corpo dele vão para um bloco isolado da tela
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const estilo = [...doc.querySelectorAll('style')].map((x) => x.textContent).join(' ').split('body {').join('.pe-corpo {');
+    const raiz = el.querySelector('.pe-folha').attachShadow({ mode: 'open' });
+    raiz.innerHTML = '<style>' + estilo + '</style><div class="pe-corpo">' + doc.body.innerHTML + '</div>';
+    el.querySelector('button').onclick = () => el.remove();
+    document.body.appendChild(el);
+  }
+
   const OPS = {
     addEstab: (d, p) => C.addEstab(d, p.nome),
     addEstabs: (d, p) => { let criados = 0; for (const nome of p.nomes || []) { if (!d.estabelecimentos.some((e) => C.norm(e.nome) === C.norm(nome))) { C.addEstab(d, nome); criados++; } } return { criados }; },
@@ -65,13 +96,17 @@ const mock = `
     addLanc: (d, p) => C.addLanc(d, p),
     updateLanc: (d, p) => C.updateLanc(d, p.id, p),
     deleteLanc: (d, p) => C.deleteLanc(d, p.id),
+    addVenda: (d, p) => C.addVenda(d, p),
+    updateVenda: (d, p) => C.updateVenda(d, p.id, p),
+    deleteVenda: (d, p) => C.deleteVenda(d, p.id),
   };
   let logado = false;
   let aoAtualizar = null;
-  const NOTAS = ['Agora você pode alterar o usuário e a senha: clique no seu nome no menu lateral ou use o cartão "Acesso ao sistema" em Estabelecimentos.', 'Corrigido o nome do usuário padrão para acai.giselle (o acesso antigo continua funcionando até você trocá-lo).', 'Este aviso agora mostra o que mudou em cada atualização.'];
+  const NOTAS = ['Extrato em PDF para enviar aos clientes (Planilha Principal) e aos estabelecimentos, com o total a pagar.'];
+  const NOTAS_ANTIGAS = ['Agora você pode alterar o usuário e a senha: clique no seu nome no menu lateral ou use o cartão "Acesso ao sistema" em Estabelecimentos.', 'Corrigido o nome do usuário padrão para acai.giselle (o acesso antigo continua funcionando até você trocá-lo).', 'Este aviso agora mostra o que mudou em cada atualização.'];
   // na prévia, o aviso de nova versão aparece sozinho alguns segundos depois do login
   function simularAtualizacao() {
-    const e = (o) => { if (aoAtualizar) aoAtualizar(Object.assign({ atual: '1.1.2', versao: '1.1.3', pct: 0, notas: NOTAS }, o)); };
+    const e = (o) => { if (aoAtualizar) aoAtualizar(Object.assign({ atual: '1.1.11', versao: '1.1.12', pct: 0, notas: NOTAS }, o)); };
     setTimeout(() => e({ estado: 'baixando', pct: 40 }), 5000);
     setTimeout(() => e({ estado: 'pronta', pct: 100 }), 8000);
   }
@@ -100,6 +135,12 @@ const mock = `
     },
     exportExcel: () => ok(SEM_ARQUIVO), exportPdf: () => ok(SEM_ARQUIVO), backupSave: () => ok(SEM_ARQUIVO),
     backupRestore: () => ok(SEM_ARQUIVO), importXlsx: () => ok(SEM_ARQUIVO),
+    exportPrincipal: () => ok(SEM_ARQUIVO), importPrincipal: () => ok(SEM_ARQUIVO),
+    principalPdf: ({ mes, ano, busca }) => {
+      if (!window.Extrato.vendasPorCliente(data, mes, ano, busca).length) return ok({ ok: false, error: busca ? 'Nenhuma venda de "' + busca + '" em ' + C.periodoLabel(mes, ano) + '.' : 'Nenhuma venda em ' + C.periodoLabel(mes, ano) + '.' });
+      mostrarExtrato(window.Extrato.extratoClientesHTML(data, mes, ano, busca)); return ok({ ok: false, canceled: true });
+    },
+    estabPdf: ({ estabId, mes, ano }) => { mostrarExtrato(window.Extrato.extratoEstabHTML(data, estabId, mes, ano)); return ok({ ok: false, canceled: true }); },
     updateStatus: () => ok({ estado: 'atualizado', atual: '1.0.0', versao: null, pct: 0 }),
     updateCheck: () => ok({ estado: 'atualizado', atual: '1.0.0', versao: null, pct: 0 }),
     updateInstall: () => ok({ ok: false }), onUpdate: (cb) => { aoAtualizar = cb; },
@@ -129,6 +170,7 @@ ${css}
 </style>
 ${corpo}
 <script>${R('core.js')}</script>
+<script>${fs.readFileSync(path.join(raiz, 'src', 'extrato.js'), 'utf8')}</script>
 <script>${mock}</script>
 <script>${R('app.js')}</script>
 <script>${R('tour.js')}</script>

@@ -6,7 +6,7 @@ const ExcelJS = require('exceljs');
 const Core = require('./renderer/core.js');
 const { Store } = require('./store.js');
 const { parseWorkbook, mergeInto, parsePrincipal, mergePrincipal } = require('./importer.js');
-const { exportarExcel, exportarPrincipal, relatorioHTML } = require('./exporter.js');
+const { exportarExcel, exportarPrincipal, relatorioHTML, extratoClientesHTML, extratoEstabHTML, vendasPorCliente } = require('./exporter.js');
 const { Auth } = require('./auth.js');
 const { Lembrar } = require('./lembrar.js');
 const { BackupExterno } = require('./backupExterno.js');
@@ -193,18 +193,19 @@ function registrarIPC() {
     return res.ok ? { ok: true, data: res.data, resumo: res.result } : res;
   });
 
-  handle('export:pdf', async (_e, { mes, ano }) => {
-    const label = Core.periodoLabel(mes, ano).replace(/ /g, '-');
+  // pergunta onde salvar e transforma o HTML em PDF (A4) numa janela invisível
+  async function salvarPdf(titulo, nomeArquivo, gerarHtml) {
+    const nomeSeguro = nomeArquivo.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
     const r = await dialog.showSaveDialog(win, {
-      title: 'Salvar relatório em PDF',
-      defaultPath: path.join(app.getPath('documents'), `Controle Financeiro - ${label}.pdf`),
+      title: titulo,
+      defaultPath: path.join(app.getPath('documents'), nomeSeguro),
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
     });
     if (r.canceled || !r.filePath) return { ok: false, canceled: true };
     const tmp = path.join(os.tmpdir(), `cf-relatorio-${Date.now()}.html`);
     let hidden = null;
     try {
-      fs.writeFileSync(tmp, relatorioHTML(store.data, mes, ano), 'utf8');
+      fs.writeFileSync(tmp, gerarHtml(), 'utf8');
       hidden = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
       await hidden.loadFile(tmp);
       const pdf = await hidden.webContents.printToPDF({ pageSize: 'A4', printBackground: true });
@@ -216,6 +217,25 @@ function registrarIPC() {
       if (hidden) hidden.destroy();
       try { fs.unlinkSync(tmp); } catch (_) { /* ignora */ }
     }
+  }
+  const rotulo = (mes, ano) => Core.periodoLabel(mes, ano).replace(/ /g, '-');
+
+  handle('export:pdf', (_e, { mes, ano }) =>
+    salvarPdf('Salvar relatório em PDF', `Controle Financeiro - ${rotulo(mes, ano)}.pdf`, () => relatorioHTML(store.data, mes, ano)));
+
+  // extrato de consumo dos clientes da Planilha Principal (o da busca, ou todos do período)
+  handle('principal:pdf', (_e, { mes, ano, busca }) => {
+    const grupos = vendasPorCliente(store.data, mes, ano, busca);
+    if (!grupos.length) return { ok: false, error: busca ? `Nenhuma venda de "${busca}" em ${Core.periodoLabel(mes, ano)}.` : `Nenhuma venda em ${Core.periodoLabel(mes, ano)}.` };
+    const quem = grupos.length === 1 ? grupos[0].cliente : `${grupos.length} clientes`;
+    return salvarPdf('Salvar extrato em PDF', `Extrato - ${quem} - ${rotulo(mes, ano)}.pdf`, () => extratoClientesHTML(store.data, mes, ano, busca));
+  });
+
+  // extrato de um estabelecimento no período
+  handle('estab:pdf', (_e, { estabId, mes, ano }) => {
+    const e = Core.findEstab(store.data, estabId);
+    if (!e) return { ok: false, error: 'Estabelecimento não encontrado.' };
+    return salvarPdf('Salvar extrato em PDF', `Extrato - ${e.nome} - ${rotulo(mes, ano)}.pdf`, () => extratoEstabHTML(store.data, estabId, mes, ano));
   });
 
   handle('backup:save', async () => {

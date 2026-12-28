@@ -248,7 +248,9 @@
       <div class="pv-filtros">
         <label class="pv-f pv-f-nome"><span>Cliente</span><input type="text" id="pBusca" placeholder="Buscar pelo nome do cliente" value="${esc(S.pBusca)}" autocomplete="off"></label>
         <button class="btn light small" data-action="pLimparFiltros">Limpar</button>
+        <button class="btn small" data-action="pPdf" title="Gera o extrato com o total a pagar">Extrato em PDF</button>
       </div>
+      <div class="hint pv-dica">O extrato em PDF sai para o cliente buscado. Sem busca, sai um extrato por cliente do período (uma página para cada).</div>
       <div id="vendasLista">${listaVendasHTML()}</div>`;
   }
 
@@ -321,7 +323,7 @@
 
     const trocar = S.data.estabelecimentos.map((x) => `<option value="${esc(x.id)}" ${x.id === e.id ? 'selected' : ''}>${esc(x.nome)}</option>`).join('');
     return `<div class="banner"><div><button class="back" data-action="nav" data-view="gerenciar">← Estabelecimentos</button><h1>Filtro Mensal ${esc(e.nome)}</h1><div class="sub">${esc(C.periodoLabel(S.mes, S.ano))}</div></div>
-      <label class="swap">Trocar de estabelecimento <select id="selEstab">${trocar}</select></label></div>
+      <div class="banner-actions"><button class="btn light" data-action="estabPdf" title="Gera o extrato do período com entradas, saídas e saldo">Extrato em PDF</button><label class="swap">Trocar de estabelecimento <select id="selEstab">${trocar}</select></label></div></div>
       ${periodControls()}
       <div class="kpis">
         <div class="kpi e"><div class="t">Total Entrada</div><div class="v">${C.fmtBRL(t.entrada)}</div></div>
@@ -510,6 +512,14 @@
       case 'pPrev': shiftPeriodP(-1); S.pPag = 1; render(); break;
       case 'pNext': shiftPeriodP(1); S.pPag = 1; render(); break;
       case 'pResumoToggle': S.pResumoTodos = !S.pResumoTodos; render(); break;
+      case 'pPdf': case 'estabPdf': {
+        const res = action === 'pPdf'
+          ? await api.principalPdf({ mes: S.pMes, ano: S.pAno, busca: S.pBusca.trim() })
+          : await api.estabPdf({ estabId: S.view.estabId, mes: S.mes, ano: S.ano });
+        if (res.canceled) break;
+        if (!res.ok) { toast(res.error, { erro: true }); break; }
+        toast('Extrato salvo.', { action: { label: 'Mostrar na pasta', fn: () => api.showInFolder(res.path) } }); break;
+      }
       case 'pLimparFiltros': S.pBusca = ''; S.pPag = 1; render(); break;
       case 'pPag': S.pPag = Number(el.dataset.pag) || 1; render(); { const t = $('#vendasTopo'); if (t) t.scrollIntoView({ block: 'start' }); } break;
       case 'pHoje': { const n = new Date(); S.pMes = n.getMonth() + 1; S.pAno = n.getFullYear(); S.pPag = 1; render(); break; }

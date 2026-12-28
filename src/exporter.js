@@ -184,4 +184,7 @@ function relatorioHTML(data, mes, ano, agora) {
   <div class="foot">Gerado em ${esc(gerado)}</div></body></html>`;
 }
 
-module.exports = { exportarExcel, exportarPrincipal, ABA_PRINCIPAL, relatorioHTML, nomeAbaSeguro };
+// extratos em PDF (o mesmo código roda na prévia do navegador)
+const { extratoClientesHTML, extratoEstabHTML, vendasPorCliente } = require('./extrato.js');
+
+module.exports = { exportarExcel, exportarPrincipal, ABA_PRINCIPAL, relatorioHTML, nomeAbaSeguro, extratoClientesHTML, extratoEstabHTML, vendasPorCliente };

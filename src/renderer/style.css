@@ -421,3 +421,6 @@ td.n { white-space: nowrap; }
 .pv-f input { font-weight: 600; }
 .pv-achou { margin: 0 0 .6rem; color: var(--cinza); font-size: .92rem; }
 .pv-achou b { color: var(--azul); }
+
+.pv-dica { margin: -.4rem 0 .9rem; }
+.banner-actions .swap { display: flex; align-items: center; gap: .5rem; }
