@@ -230,20 +230,28 @@ function registrarIPC() {
 
   // extrato de consumo dos clientes da Planilha Principal (o da busca, ou todos do período)
   const soIds = (ids) => (Array.isArray(ids) ? ids.filter((x) => typeof x === 'string').slice(0, 5000) : []);
-  handle('principal:pdf', (_e, { mes, ano, busca, ids }) => {
+  // monta o extrato (o mesmo HTML serve para a prévia na tela e para o PDF)
+  function extratoCliente({ mes, ano, busca, ids }) {
     const marcadas = soIds(ids);
     const grupos = vendasPorCliente(store.data, mes, ano, busca, marcadas);
-    if (!grupos.length) return { ok: false, error: busca ? `Nenhuma venda de "${busca}" em ${Core.periodoLabel(mes, ano)}.` : `Nenhuma venda em ${Core.periodoLabel(mes, ano)}.` };
+    if (!grupos.length) return { erro: busca ? `Nenhuma venda de "${busca}" em ${Core.periodoLabel(mes, ano)}.` : `Nenhuma venda em ${Core.periodoLabel(mes, ano)}.` };
     const quem = grupos.length === 1 ? grupos[0].cliente : `${grupos.length} clientes`;
-    return salvarPdf('Salvar extrato em PDF', `Extrato - ${quem} - ${rotulo(mes, ano)}.pdf`, () => extratoClientesHTML(store.data, mes, ano, busca, undefined, marcadas));
-  });
-
-  // extrato de um estabelecimento no período
-  handle('estab:pdf', (_e, { estabId, mes, ano, ids }) => {
+    return { quem, arquivo: `Extrato - ${quem} - ${rotulo(mes, ano)}.pdf`, html: () => extratoClientesHTML(store.data, mes, ano, busca, undefined, marcadas) };
+  }
+  function extratoEstab({ estabId, mes, ano, ids }) {
     const e = Core.findEstab(store.data, estabId);
-    if (!e) return { ok: false, error: 'Estabelecimento não encontrado.' };
-    return salvarPdf('Salvar extrato em PDF', `Extrato - ${e.nome} - ${rotulo(mes, ano)}.pdf`, () => extratoEstabHTML(store.data, estabId, mes, ano, undefined, soIds(ids)));
-  });
+    if (!e) return { erro: 'Estabelecimento não encontrado.' };
+    return { quem: e.nome, arquivo: `Extrato - ${e.nome} - ${rotulo(mes, ano)}.pdf`, html: () => extratoEstabHTML(store.data, estabId, mes, ano, undefined, soIds(ids)) };
+  }
+  const previa = (x) => (x.erro ? { ok: false, error: x.erro } : { ok: true, html: x.html(), quem: x.quem, arquivo: x.arquivo });
+  const baixar = (x) => (x.erro ? { ok: false, error: x.erro } : salvarPdf('Salvar extrato em PDF', x.arquivo, x.html));
+
+  // extrato dos clientes da Planilha Principal (os marcados, o da busca, ou todos do período)
+  handle('principal:previa', (_e, p) => previa(extratoCliente(p || {})));
+  handle('principal:pdf', (_e, p) => baixar(extratoCliente(p || {})));
+  // extrato de um estabelecimento no período
+  handle('estab:previa', (_e, p) => previa(extratoEstab(p || {})));
+  handle('estab:pdf', (_e, p) => baixar(extratoEstab(p || {})));
 
   handle('backup:save', async () => {
     const r = await dialog.showSaveDialog(win, {

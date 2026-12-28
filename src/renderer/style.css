@@ -435,3 +435,13 @@ tbody tr.marcada td { background: #F1E8FF; }
 /* logo da cliente (Açaí da Gi) */
 .login-logo-cliente { display: block; width: 7.4rem; height: 7.4rem; margin: -.4rem auto .7rem; border-radius: 50%; background: #fff; box-shadow: 0 10px 30px rgba(10,0,30,.45), 0 0 0 3px rgba(214,180,255,.5); }
 .sb-logo { width: 2.9rem; height: 2.9rem; padding: 0; background: #fff; object-fit: contain; box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+
+/* prévia do extrato antes de baixar o PDF */
+.previa-ov { align-items: stretch; padding: 46px 24px 24px; }
+.previa { width: min(60rem, 100%); margin: 0 auto; display: flex; flex-direction: column; background: #EEE9F6; border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(10,0,40,.45); }
+.previa-barra { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .9rem 1.2rem; background: #fff; border-bottom: 1px solid var(--linha); }
+.previa-barra h3 { margin: 0; color: var(--azul-esc); font-size: 1.1rem; }
+.previa-barra p { margin: .1rem 0 0; color: var(--cinza); font-size: .88rem; }
+.previa-btns { display: flex; gap: .6rem; }
+.previa-area { flex: 1; overflow: auto; padding: 1.4rem; }
+.previa-folha { width: min(210mm, 100%); margin: 0 auto; background: #fff; color: #222; box-shadow: 0 4px 18px rgba(40,10,80,.18); border-radius: 3px; }

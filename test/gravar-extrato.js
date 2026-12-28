@@ -74,7 +74,7 @@ app.whenReady().then(async () => {
     const mostrarExtrato = async (html) => { await js(`D.extrato(${JSON.stringify(html)})`); };
 
     // 1) abertura e login
-    await D(`D.say('Novidade: extrato em PDF para enviar a quem vai pagar')`); await sleep(3000);
+    await D(`D.say('Extrato em PDF: veja a prévia e baixe só se quiser')`); await sleep(3000);
     await D(`D.type('#lUser', 'acai.giselle')`);
     await D(`D.type('#lPass', 'senho123456', 90)`);
     await D(`D.click('#lBtn')`); await sleep(1600);
@@ -121,13 +121,11 @@ app.whenReady().then(async () => {
 
     // 4) gerar o extrato do cliente
     await D(`D.say('Clique em Extrato em PDF')`);
-    const idsVendas = await js(`(() => { const v = __cf.S.data.vendas; const m = __cf.S.pSel; return v.filter((x) => m.has(x.id)).map((x) => x.id); })()`);
-    const periodoP = await js(`({ mes: __cf.S.pMes, ano: __cf.S.pAno })`);
-    await D(`D.click('[data-action=pPdf]')`); await sleep(1500);
-    const dados = JSON.parse(await js(`JSON.stringify(__cf.S.data)`));
-    await mostrarExtrato(extratoClientesHTML(dados, periodoP.mes, periodoP.ano, '', undefined, idsVendas));
-    await D(`D.say('Pronto: o PDF com o total a pagar, para enviar ao cliente')`); await sleep(4800);
-    await D(`D.fecharExtrato()`);
+    await D(`D.click('[data-action=pPdf]')`); await sleep(1300);
+    await D(`D.say('Aparece a prévia do extrato, com o total a pagar')`); await sleep(2600);
+    await D(`(async () => { const a = document.querySelector('.previa-area'); for (let y = 0; y < 5; y++) { a.scrollBy({ top: 120, behavior: 'smooth' }); await D.wait(500); } })()`); await sleep(1200);
+    await D(`D.say('Gostou? Clique em Baixar PDF para enviar ao cliente')`);
+    await D(`D.click('#pvBaixar')`); await sleep(2200);
 
     // 5) extrato de um estabelecimento
     await D(`D.say('Também funciona com os estabelecimentos')`);
@@ -139,12 +137,10 @@ app.whenReady().then(async () => {
     await D(`D.click(document.querySelectorAll('.eSelL')[2])`); await sleep(600);
     await D(`D.click(document.querySelectorAll('.eSelL')[3])`); await sleep(1400);
     await D(`D.show('#main .banner', 'start')`);
-    const estab = await js(`({ id: __cf.S.view.estabId, mes: __cf.S.mes, ano: __cf.S.ano, ids: [...__cf.S.eSel] })`);
-    await D(`D.click('[data-action=estabPdf]')`); await sleep(1500);
-    const dados2 = JSON.parse(await js(`JSON.stringify(__cf.S.data)`));
-    await mostrarExtrato(extratoEstabHTML(dados2, estab.id, estab.mes, estab.ano, undefined, estab.ids));
-    await D(`D.say('Entradas, saídas e o saldo do período, prontos para enviar')`); await sleep(4800);
-    await D(`D.fecharExtrato()`);
+    await D(`D.click('[data-action=estabPdf]')`); await sleep(1300);
+    await D(`D.say('Entradas, saídas e o saldo do período, prontos para enviar')`); await sleep(3600);
+    await D(`D.say('Baixar é opcional: se não quiser, é só fechar')`);
+    await D(`D.click('#pvFechar')`); await sleep(1500);
     await D(`D.say('Sem nada marcado, o extrato sai com tudo do mês')`); await sleep(3200);
     await D(`D.say('')`); await sleep(600);
 

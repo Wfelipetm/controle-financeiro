@@ -70,6 +70,13 @@ app.whenReady().then(async () => {
     await js(`document.querySelector('[data-action=pLimparFiltros]').click()`); await sleep(300);
     ok((await js(`document.getElementById('pBusca').value`)) === '', 'limpar filtros esvazia os campos');
     await shot('pp-5-filtros');
+    // prévia do extrato antes de baixar
+    await js(`document.querySelector('[data-action=pPdf]').click()`); await sleep(700);
+    ok(await js(`!!document.getElementById('pvFolha') && !!document.getElementById('pvBaixar')`), 'Extrato em PDF abre a prévia com o botão Baixar PDF');
+    ok((await js(`document.getElementById('pvFolha').shadowRoot.textContent`)).includes('Total a pagar'), 'prévia mostra o extrato com o total a pagar');
+    await shot('pp-7-previa');
+    await js(`document.getElementById('pvFechar').click()`); await sleep(300);
+    ok(!(await js(`!!document.getElementById('pvFolha')`)), 'Fechar fecha a prévia sem baixar');
     // marcar vendas para o extrato
     await js(`(()=>{document.querySelectorAll('.pSelV')[0].click();document.querySelectorAll('.pSelV')[1].click();})()`); await sleep(300);
     ok((await js(`__cf.S.pSel.size`)) === 2, 'marcar duas vendas');

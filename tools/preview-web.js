@@ -74,19 +74,6 @@ const mock = `
     }
   });
 
-  // extrato: no aplicativo vira PDF; na prévia abre por cima da tela
-  function mostrarExtrato(html) {
-    const velho = document.getElementById('prevExtrato'); if (velho) velho.remove();
-    const el = document.createElement('div'); el.id = 'prevExtrato';
-    el.innerHTML = '<div class="pe-barra"><span>Prévia do extrato. No aplicativo, ele é salvo em PDF para enviar.</span><button class="btn small" type="button">Fechar</button></div><div class="pe-folha"></div>';
-    // o extrato é um documento inteiro: o estilo e o corpo dele vão para um bloco isolado da tela
-    const doc = new DOMParser().parseFromString(html, 'text/html');
-    const estilo = [...doc.querySelectorAll('style')].map((x) => x.textContent).join(' ').split('body {').join('.pe-corpo {');
-    const raiz = el.querySelector('.pe-folha').attachShadow({ mode: 'open' });
-    raiz.innerHTML = '<style>' + estilo + '</style><div class="pe-corpo">' + doc.body.innerHTML + '</div>';
-    el.querySelector('button').onclick = () => el.remove();
-    document.body.appendChild(el);
-  }
 
   const OPS = {
     addEstab: (d, p) => C.addEstab(d, p.nome),
@@ -136,11 +123,13 @@ const mock = `
     exportExcel: () => ok(SEM_ARQUIVO), exportPdf: () => ok(SEM_ARQUIVO), backupSave: () => ok(SEM_ARQUIVO),
     backupRestore: () => ok(SEM_ARQUIVO), importXlsx: () => ok(SEM_ARQUIVO),
     exportPrincipal: () => ok(SEM_ARQUIVO), importPrincipal: () => ok(SEM_ARQUIVO),
-    principalPdf: ({ mes, ano, busca, ids }) => {
-      if (!window.Extrato.vendasPorCliente(data, mes, ano, busca, ids).length) return ok({ ok: false, error: busca ? 'Nenhuma venda de "' + busca + '" em ' + C.periodoLabel(mes, ano) + '.' : 'Nenhuma venda em ' + C.periodoLabel(mes, ano) + '.' });
-      mostrarExtrato(window.Extrato.extratoClientesHTML(data, mes, ano, busca, undefined, ids)); return ok({ ok: false, canceled: true });
+    principalPrevia: ({ mes, ano, busca, ids }) => {
+      const g = window.Extrato.vendasPorCliente(data, mes, ano, busca, ids);
+      if (!g.length) return ok({ ok: false, error: busca ? 'Nenhuma venda de "' + busca + '" em ' + C.periodoLabel(mes, ano) + '.' : 'Nenhuma venda em ' + C.periodoLabel(mes, ano) + '.' });
+      return ok({ ok: true, quem: g.length === 1 ? g[0].cliente : g.length + ' clientes', html: window.Extrato.extratoClientesHTML(data, mes, ano, busca, undefined, ids) });
     },
-    estabPdf: ({ estabId, mes, ano, ids }) => { mostrarExtrato(window.Extrato.extratoEstabHTML(data, estabId, mes, ano, undefined, ids)); return ok({ ok: false, canceled: true }); },
+    estabPrevia: ({ estabId, mes, ano, ids }) => ok({ ok: true, quem: (C.findEstab(data, estabId) || {}).nome || '', html: window.Extrato.extratoEstabHTML(data, estabId, mes, ano, undefined, ids) }),
+    principalPdf: () => ok(SEM_ARQUIVO), estabPdf: () => ok(SEM_ARQUIVO),
     updateStatus: () => ok({ estado: 'atualizado', atual: '1.0.0', versao: null, pct: 0 }),
     updateCheck: () => ok({ estado: 'atualizado', atual: '1.0.0', versao: null, pct: 0 }),
     updateInstall: () => ok({ ok: false }), onUpdate: (cb) => { aoAtualizar = cb; },

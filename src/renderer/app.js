@@ -406,6 +406,35 @@
       <div class="bk-btns"><button class="btn light small" data-action="conta">Alterar usuário e senha</button></div></div>`;
   }
 
+  /** Janela com a prévia do extrato (igual ao PDF) e os botões Baixar PDF e Fechar. */
+  function previaExtrato(pv, baixar) {
+    return new Promise((resolve) => {
+      const root = $('#modalRoot');
+      root.innerHTML = `<div class="overlay previa-ov"><div class="previa" role="dialog" aria-modal="true" aria-labelledby="pvTit">
+        <div class="previa-barra"><div><h3 id="pvTit">Prévia do extrato</h3><p>${esc(pv.quem)} · confira antes de baixar</p></div>
+          <div class="previa-btns"><button class="btn light" id="pvFechar">Fechar</button><button class="btn" id="pvBaixar">Baixar PDF</button></div></div>
+        <div class="previa-area"><div class="previa-folha" id="pvFolha"></div></div></div></div>`;
+      // o extrato é um documento inteiro: estilo e corpo vão para um bloco isolado do resto da tela
+      const doc = new DOMParser().parseFromString(pv.html, 'text/html');
+      const estilo = [...doc.querySelectorAll('style')].map((x) => x.textContent).join(' ').split('body {').join('.pv-corpo {')
+        + ' .pv-corpo .extrato + .extrato { margin-top: 15mm; padding-top: 15mm; border-top: 2px dashed #d6cce6; }';
+      $('#pvFolha').attachShadow({ mode: 'open' }).innerHTML = `<style>${estilo}</style><div class="pv-corpo">${doc.body.innerHTML}</div>`;
+      const fechar = () => { root.innerHTML = ''; document.removeEventListener('keydown', onKey, true); resolve(); };
+      const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); fechar(); } };
+      document.addEventListener('keydown', onKey, true);
+      $('#pvFechar').onclick = fechar;
+      $('#pvBaixar').onclick = async () => {
+        const b = $('#pvBaixar'); b.disabled = true; b.textContent = 'Salvando…';
+        const res = await baixar();
+        if (res.canceled) { b.disabled = false; b.textContent = 'Baixar PDF'; return; }
+        if (!res.ok) { b.disabled = false; b.textContent = 'Baixar PDF'; toast(res.error, { erro: true }); return; }
+        fechar();
+        toast('Extrato salvo.', { action: { label: 'Mostrar na pasta', fn: () => api.showInFolder(res.path) } });
+      };
+      $('#pvBaixar').focus();
+    });
+  }
+
   function modalConta() {
     return new Promise((resolve) => {
       const root = $('#modalRoot');
@@ -527,12 +556,15 @@
       case 'pNext': shiftPeriodP(1); S.pPag = 1; render(); break;
       case 'pResumoToggle': S.pResumoTodos = !S.pResumoTodos; render(); break;
       case 'pPdf': case 'estabPdf': {
-        const res = action === 'pPdf'
-          ? await api.principalPdf({ mes: S.pMes, ano: S.pAno, busca: S.pBusca.trim(), ids: vendasMarcadas().map((v) => v.id) })
-          : await api.estabPdf({ estabId: S.view.estabId, mes: S.mes, ano: S.ano, ids: C.lancsDoPeriodo(S.data, S.view.estabId, S.mes, S.ano).filter((l) => S.eSel.has(l.id)).map((l) => l.id) });
-        if (res.canceled) break;
-        if (!res.ok) { toast(res.error, { erro: true }); break; }
-        toast('Extrato salvo.', { action: { label: 'Mostrar na pasta', fn: () => api.showInFolder(res.path) } }); break;
+        // primeiro mostra a prévia; baixar o PDF fica a critério de quem está usando
+        const cliente = action === 'pPdf';
+        const filtro = cliente
+          ? { mes: S.pMes, ano: S.pAno, busca: S.pBusca.trim(), ids: vendasMarcadas().map((v) => v.id) }
+          : { estabId: S.view.estabId, mes: S.mes, ano: S.ano, ids: C.lancsDoPeriodo(S.data, S.view.estabId, S.mes, S.ano).filter((l) => S.eSel.has(l.id)).map((l) => l.id) };
+        const pv = await (cliente ? api.principalPrevia : api.estabPrevia)(filtro);
+        if (!pv.ok) { toast(pv.error, { erro: true }); break; }
+        await previaExtrato(pv, () => (cliente ? api.principalPdf : api.estabPdf)(filtro));
+        break;
       }
       case 'pSelLimpar': S.pSel.clear(); { const l = $('#vendasLista'); if (l) l.innerHTML = listaVendasHTML(); } break;
       case 'eSelLimpar': S.eSel.clear(); render(); break;
